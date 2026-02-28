@@ -3,7 +3,24 @@ local Board = require("board")
 local game = {}
 local fonts = {}
 local ui = {
-    board = { x = 40, y = 200, w = 860, h = 560, cell = 24 }
+    board = { x = 40, y = 200, w = 860, h = 560, cell = 24 },
+    hit = { shopCards = {} }
+}
+local render = {
+    virtualW = 1280,
+    virtualH = 800,
+    lowW = 960,
+    lowH = 600,
+    lowFactor = 0.95,
+    useLowRes = true,
+    presentScaleX = 1,
+    presentScaleY = 1,
+    presentW = 320,
+    presentH = 200,
+    offX = 0,
+    offY = 0,
+    hiCanvas = nil,
+    lowCanvas = nil
 }
 
 local GEM_META = {
@@ -73,9 +90,526 @@ local FEVER_DEFAULT = {
     multiplier = 1.8
 }
 
+local currentLang = "ko"
+
+local I18N = {
+    ko = {
+        ["rarity.COMMON"] = "일반",
+        ["rarity.UNCOMMON"] = "고급",
+        ["rarity.RARE"] = "희귀",
+        ["rarity.EPIC"] = "영웅",
+        ["duration.RUN"] = "런",
+        ["duration.STAGE"] = "스테이지",
+        ["duration.INSTANT"] = "즉시"
+    }
+}
+
+local GEM_KO = {
+    ruby = "루비",
+    sapphire = "사파이어",
+    emerald = "에메랄드",
+    diamond = "다이아몬드"
+}
+
+local RAW_KO = {
+    ["RUN STATUS"] = "런 상태",
+    ["TACTICS"] = "전술",
+    ["MARKET"] = "시장",
+    ["GAMBLE MINE"] = "갬블 마인",
+    ["MODIFIERS / RELICS"] = "수정자 / 유물",
+    ["No Blind"] = "블라인드 없음",
+    ["No special stage blind."] = "이번 스테이지 특수 블라인드가 없습니다.",
+    ["No Boss Passive"] = "보스 패시브 없음",
+    ["No boss modifier."] = "보스 수정자가 없습니다.",
+    ["No relics yet.\nBuy relic items in shop."] = "아직 유물이 없습니다.\n상점에서 유물을 구매하세요.",
+    ["BLIND"] = "블라인드",
+    ["BOSS"] = "보스",
+    ["SHOP / DECK REFINERY"] = "상점 / 덱 정제소",
+    ["Press number key to buy. Enter to continue."] = "숫자키로 구매, Enter로 진행",
+    ["Hint Left=adj gems | Right=adj traps"] = "힌트 왼쪽=인접 보석 | 오른쪽=인접 폭탄",
+    ["Mining in sequence... wait for bam chain"] = "순차 채굴 중... 잠시 기다리세요",
+    ["LMB Reveal | RMB Flag | Space Mine"] = "좌클릭 공개 | 우클릭 깃발 | 스페이스 채굴",
+    ["Mouse: buttons + click board | Keyboard: Space/R/Enter"] = "마우스: 버튼+보드 클릭 | 키보드: Space/R/Enter",
+    ["Reveal"] = "공개",
+    ["Flag"] = "깃발",
+    ["Mine"] = "채굴",
+    ["Reroll"] = "리롤",
+    ["Continue"] = "진행",
+    ["COMBO BREAK"] = "콤보 끊김",
+    ["COMBO"] = "콤보",
+    ["HOT STREAK"] = "핫 스트릭",
+    ["Press R to restart"] = "R 키로 재시작",
+    ["Restart Run"] = "런 재시작",
+    ["STAGE CLEAR"] = "스테이지 클리어",
+    ["TRAP HIT"] = "함정 적중",
+    ["Press Enter / Space or Left Click to open shop"] = "Enter/Space/좌클릭으로 상점 이동",
+    ["Open Shop"] = "상점으로 이동",
+    ["Click card to buy. R reroll / Enter continue."] = "카드 클릭 구매 | R 리롤 | Enter 진행",
+    ["RUN FAILED"] = "런 실패",
+    ["RUN SUCCESS"] = "런 성공",
+    ["All stage targets cleared."] = "모든 스테이지 목표를 달성했습니다.",
+    ["A trap or action limit ended this run."] = "함정 또는 행동 제한으로 런이 종료되었습니다.",
+    ["Run collapsed."] = "런이 붕괴했습니다.",
+    ["FEVER ended."] = "피버 종료.",
+    ["Hint: left number is adjacent gems, right number is adjacent traps."] = "힌트: 왼쪽 숫자는 인접 보석 수, 오른쪽 숫자는 인접 폭탄 수입니다.",
+    ["ALL IN collapsed. Total score reset to 0."] = "올인 실패. 총 점수가 0으로 초기화되었습니다.",
+    ["Not enough coins."] = "코인이 부족합니다.",
+    ["Not enough coins to reroll."] = "리롤할 코인이 부족합니다.",
+    ["Shop rerolled."] = "상점을 리롤했습니다.",
+    ["Mega chain reward: +1 mining attempt"] = "메가 체인 보상: 채굴 횟수 +1",
+    ["Chain Mania drawback: combo reset after mining."] = "체인 매니아 페널티: 채굴 후 콤보가 초기화됩니다.",
+    ["No mining attempts left."] = "남은 채굴 횟수가 없습니다.",
+    ["Flag cells first, then press Space."] = "먼저 칸에 깃발을 꽂고 스페이스를 누르세요.",
+    ["No reveals left."] = "남은 탐색 횟수가 없습니다.",
+    ["Flag updated."] = "깃발을 갱신했습니다.",
+    ["Low-res mode ON"] = "저해상도 모드 켜짐",
+    ["Low-res mode OFF"] = "저해상도 모드 꺼짐",
+    ["Language: Korean"] = "언어: 한국어",
+    ["Language: English"] = "언어: 영어",
+    ["Mouse Tool: Reveal"] = "마우스 도구: 공개",
+    ["Mouse Tool: Flag"] = "마우스 도구: 깃발",
+    ["Tip: left hint=near gems, right hint=near traps. Flag likely gems, then mine."] = "팁: 왼쪽 힌트=인접 보석, 오른쪽 힌트=인접 폭탄. 보석 후보에 깃발을 찍고 채굴하세요.",
+    ["No mining attempts left before target score."] = "목표 점수 전에 채굴 횟수를 모두 소진했습니다.",
+    ["Trap mined. Run collapsed."] = "함정을 채굴했습니다. 런이 붕괴했습니다.",
+    ["FEVER ON! Next %d gems x%.1f"] = "피버 발동! 다음 %d개 보석 x%.1f",
+
+    ["Market Chaos"] = "시장 혼돈",
+    ["Market volatility x2."] = "시장 변동성 x2",
+    ["No Safety"] = "안전 장치 없음",
+    ["No trap shield this stage."] = "이번 스테이지에서는 실드가 없습니다.",
+    ["High Stakes"] = "하이 스테이크스",
+    ["Trap up. Higher risk cap."] = "함정 증가. 리스크 상한 증가.",
+    ["Greed Field"] = "탐욕 지대",
+    ["Emerald up. Empty penalty up."] = "에메랄드 증가. 빈칸 페널티 증가.",
+    ["Tax Auditor"] = "세무 감사관",
+    ["Stage clear coin reward -20%."] = "스테이지 클리어 코인 보상 -20%",
+    ["Thin Vein"] = "희박 광맥",
+    ["All gem score -8%."] = "모든 보석 점수 -8%",
+    ["Volatile Core"] = "불안정 코어",
+    ["Trap penalties +35%."] = "함정 페널티 +35%",
+    ["Abyss Dealer"] = "심연의 딜러",
+    ["Crit chance up. Risk cap up."] = "치명타 확률 증가. 리스크 상한 증가.",
+
+    ["Ruby Compass"] = "루비 나침반",
+    ["Sapphire Ledger"] = "사파이어 장부",
+    ["Emerald Wire"] = "에메랄드 와이어",
+    ["Diamond Drill"] = "다이아 드릴",
+    ["Combo Metronome"] = "콤보 메트로놈",
+    ["Lucky Contract"] = "행운 계약서",
+    ["Safety Helmet"] = "안전 헬멧",
+    ["Soft Gloves"] = "부드러운 장갑",
+    ["Market Radar"] = "시장 레이더",
+
+    ["Relic: Ruby Compass"] = "유물: 루비 나침반",
+    ["Ruby score +35% permanently."] = "루비 점수 +35% (영구)",
+    ["Relic: Sapphire Ledger"] = "유물: 사파이어 장부",
+    ["Sapphire score +25% permanently."] = "사파이어 점수 +25% (영구)",
+    ["Relic: Emerald Wire"] = "유물: 에메랄드 와이어",
+    ["Emerald score +30% permanently."] = "에메랄드 점수 +30% (영구)",
+    ["Relic: Diamond Drill"] = "유물: 다이아 드릴",
+    ["Diamond score +45% permanently."] = "다이아몬드 점수 +45% (영구)",
+    ["Relic: Combo Metronome"] = "유물: 콤보 메트로놈",
+    ["Combo growth +0.15."] = "콤보 성장 +0.15",
+    ["Relic: Lucky Contract"] = "유물: 행운 계약서",
+    ["All score x1.12 permanently."] = "모든 점수 x1.12 (영구)",
+    ["Relic: Safety Helmet"] = "유물: 안전 헬멧",
+    ["Gain +1 trap shield every stage."] = "매 스테이지 함정 실드 +1",
+    ["Relic: Soft Gloves"] = "유물: 부드러운 장갑",
+    ["Empty mining penalty -35%."] = "빈칸 채굴 페널티 -35%",
+    ["Relic: Market Radar"] = "유물: 시장 레이더",
+    ["Market multiplier +12% permanently."] = "시장 배율 +12% (영구)",
+    ["Deck Tune: Safe Digging"] = "덱 조정: 안전 채굴",
+    ["Trap -5%, Empty +2%, Sapphire +3%."] = "함정 -5%, 빈칸 +2%, 사파이어 +3%",
+    ["Deck Tune: Ruby Focus"] = "덱 조정: 루비 집중",
+    ["Ruby +5%, Trap -2%, Empty -3%."] = "루비 +5%, 함정 -2%, 빈칸 -3%",
+    ["Deck Tune: Emerald Chain"] = "덱 조정: 에메랄드 체인",
+    ["Emerald +5%, Empty -3%, Ruby -2%."] = "에메랄드 +5%, 빈칸 -3%, 루비 -2%",
+    ["Deck Tune: High Roller"] = "덱 조정: 하이 롤러",
+    ["Diamond +3%, Trap +2%, Empty -5%."] = "다이아 +3%, 함정 +2%, 빈칸 -5%",
+    ["Fortune Card: Oracle"] = "운세 카드: 오라클",
+    ["Random gem market +0.45 next stage."] = "다음 스테이지 무작위 보석 시장 +0.45",
+    ["Fortune Card: Insurance"] = "운세 카드: 보험",
+    ["Next stage trap shield +1."] = "다음 스테이지 함정 실드 +1",
+    ["Contract Card: Adrenaline"] = "계약 카드: 아드레날린",
+    ["Next stage risk bonus +0.20."] = "다음 스테이지 리스크 보너스 +0.20",
+    ["Contract Card: Double Up"] = "계약 카드: 더블 업",
+    ["Next stage score x1.18."] = "다음 스테이지 점수 x1.18",
+    ["Ghost Contract: All In"] = "유령 계약: 올인",
+    ["Next stage score x1.80. If failed, total score resets to 0."] = "다음 스테이지 점수 x1.80. 실패 시 총 점수 0.",
+    ["Ghost Contract: Blood Multiplier"] = "유령 계약: 블러드 멀티플라이어",
+    ["Next stage risk +0.30 and trap penalty up."] = "다음 스테이지 리스크 +0.30, 함정 페널티 증가",
+    ["Ghost Contract: Chain Mania"] = "유령 계약: 체인 매니아",
+    ["Next stage chain bonus x2. Combo breaks after mining."] = "다음 스테이지 체인 보너스 x2. 채굴 후 콤보 초기화",
+    ["Ghost Contract: Jackpot Surge"] = "유령 계약: 잭팟 서지",
+    ["Next stage gem gain x1.35, trap penalties up."] = "다음 스테이지 보석 점수 x1.35, 함정 페널티 증가",
+    ["Ghost Contract: Glass Cannon"] = "유령 계약: 글래스 캐논",
+    ["Next stage score x1.45 but no safety shield."] = "다음 스테이지 점수 x1.45, 대신 실드 없음",
+    ["Ghost Contract: Shaky Hands"] = "유령 계약: 떨리는 손",
+    ["Next stage risk +0.25, empty penalty x1.50."] = "다음 스테이지 리스크 +0.25, 빈칸 페널티 x1.50",
+    ["Ghost Contract: Vein Shift"] = "유령 계약: 광맥 전이",
+    ["Next stage emerald vein up, trap chance up."] = "다음 스테이지 에메랄드 광맥 증가, 함정 확률 증가",
+    ["Ghost Contract: Last Chance"] = "유령 계약: 라스트 찬스",
+    ["Next stage +2 shield, but clear reward x0.72."] = "다음 스테이지 실드 +2, 대신 클리어 보상 x0.72",
+    ["Ghost Contract: Crit Ritual"] = "유령 계약: 치명 의식",
+    ["Next stage crit chance +12%, trap penalties up."] = "다음 스테이지 치명타 +12%, 함정 페널티 증가",
+    ["Ghost Contract: Mirror Tax"] = "유령 계약: 미러 세금",
+    ["Next stage clear reward x1.90, gem gain x0.82."] = "다음 스테이지 클리어 보상 x1.90, 보석 점수 x0.82",
+    ["Instant: Emergency Cashout"] = "즉시: 긴급 환전",
+    ["Gain +55 coins instantly."] = "즉시 코인 +55"
+}
+
+local function tr(key, fallback)
+    if currentLang == "ko" then
+        local dict = I18N.ko or {}
+        if dict[key] then
+            return dict[key]
+        end
+    end
+    return fallback or key
+end
+
+local function gemNameKo(name)
+    local key = string.lower(name or "")
+    return GEM_KO[key] or name
+end
+
+local function localizeText(text)
+    if currentLang ~= "ko" or type(text) ~= "string" then
+        return text
+    end
+    if RAW_KO[text] then
+        return RAW_KO[text]
+    end
+
+    local out, n
+    out, n = text:gsub("^Stage (%d+) start %- Target (%d+)$", "스테이지 %1 시작 - 목표 %2")
+    if n > 0 then
+        return out
+    end
+    if text:match("^Blind: (.+) %- (.+)$") then
+        local a, b = text:match("^Blind: (.+) %- (.+)$")
+        return string.format("블라인드: %s - %s", localizeText(a), localizeText(b))
+    end
+    if text:match("^Boss Passive: (.+) %- (.+)$") then
+        local a, b = text:match("^Boss Passive: (.+) %- (.+)$")
+        return string.format("보스 패시브: %s - %s", localizeText(a), localizeText(b))
+    end
+    out, n = text:gsub("^Stage clear! %+(%d+) coins$", "스테이지 클리어! +%1 코인")
+    if n > 0 then
+        return out
+    end
+    if text:match("^Bought: (.+)$") then
+        local name = text:match("^Bought: (.+)$")
+        return "구매 완료: " .. localizeText(name)
+    end
+    out, n = text:gsub("^Hot streak combo (%d+)! %+(%d+) coins$", "핫 스트릭 콤보 %1! +%2 코인")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^FEVER ON! Next (%d+) gems x([%d%.]+)$", "피버 발동! 다음 %1개 보석 x%2")
+    if n > 0 then
+        return out
+    end
+    if text:match("^([%a_]+) chain x(%d+) bonus %+(%d+)$") then
+        local gem, count, bonus = text:match("^([%a_]+) chain x(%d+) bonus %+(%d+)$")
+        return string.format("%s 체인 x%s 보너스 +%s", gemNameKo(gem), count, bonus)
+    end
+    out, n = text:gsub("^Empty mine x(%d+)%. Score %-(%d+)%.$", "빈칸 채굴 x%1. 점수 -%2.")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Trap blocked by shield! Score %-(%d+)%.$", "실드로 함정 방어! 점수 -%1.")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Mining sequence x(%d+)$", "채굴 시퀀스 x%1")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Trap triggered on reveal%. Score %-(%d+)%.$", "리빌 중 함정 발동. 점수 -%1.")
+    if n > 0 then
+        return out
+    end
+    if text:match("^([%a_]+) discovered by reveal%.$") then
+        local gem = text:match("^([%a_]+) discovered by reveal%.$")
+        return string.format("리빌로 %s 발견.", gemNameKo(gem))
+    end
+    if text:match("^([%a_]+) %+([%d]+) %(C x([%d%.]+) R x([%d%.]+) F x([%d%.]+)%) ?(CRIT!?)?$") then
+        local gem, gain, c, r, f, crit = text:match("^([%a_]+) %+([%d]+) %(C x([%d%.]+) R x([%d%.]+) F x([%d%.]+)%) ?(CRIT!?)?$")
+        if crit and #crit > 0 then
+            return string.format("%s +%s (콤보 x%s 리스크 x%s 피버 x%s) 치명타!", gemNameKo(gem), gain, c, r, f)
+        end
+        return string.format("%s +%s (콤보 x%s 리스크 x%s 피버 x%s)", gemNameKo(gem), gain, c, r, f)
+    end
+    out, n = text:gsub("^Revealed (%d+) tile%(s%)%.$", "%1칸 공개.")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Stage (%d+) / (%d+)$", "스테이지 %1 / %2")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Coins: (%-?%d+)$", "코인: %1")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Coins (%-?%d+)$", "코인 %1")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Score (%-?%d+) / (%-?%d+)$", "점수 %1 / %2")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Reveals (%d+)$", "탐색 %1")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Mines (%d+)$", "채굴 %1")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Combo (%d+) %(max (%d+)%)$", "콤보 %1 (최대 %2)")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Shield (%d+)$", "실드 %1")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Global x([%d%.]+)$", "전체 배율 x%1")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Risk x([%d%.]+)$", "리스크 x%1")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^FEVER x([%d%.]+) %((%d+)%)$", "피버 x%1 (%2)")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Fever (%d+)/(%d+)$", "피버 %1/%2")
+    if n > 0 then
+        return out
+    end
+    if text:match("^Blind: (.+) | Boss: (.+)$") then
+        local a, b = text:match("^Blind: (.+) | Boss: (.+)$")
+        return string.format("블라인드: %s | 보스: %s", localizeText(a), localizeText(b))
+    end
+    if text:match("^(%d+)%) (.+)  %[(%d+)%]$") then
+        local idx, name, cost = text:match("^(%d+)%) (.+)  %[(%d+)%]$")
+        return string.format("%s) %s  [%s]", idx, localizeText(name), cost)
+    end
+    out, n = text:gsub("^Reroll Cost: (%d+) %(press R%)$", "리롤 비용: %1 (R 키)")
+    if n > 0 then
+        return out
+    end
+    if text:match("^%[([A-Z]+) / ([A-Z]+)%]$") then
+        local r, d = text:match("^%[([A-Z]+) / ([A-Z]+)%]$")
+        return string.format("[%s / %s]", tr("rarity." .. r, r), tr("duration." .. d, d))
+    end
+    out, n = text:gsub("^Total Score: (%-?%d+) | Coins: (%-?%d+)$", "총 점수: %1 | 코인: %2")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Reward %+(%d+) coins$", "보상 +%1 코인")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Next Stage: (%d+)$", "다음 스테이지: %1")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Preparing next step%.%.%. ([%d%.]+)s$", "다음 단계 준비 중... %1초")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Mining (%d+) / (%d+)$", "채굴 %1 / %2")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Deck Trap ([%d%.]+)%% | Empty ([%d%.]+)%% | R ([%d%.]+)%% S ([%d%.]+)%% E ([%d%.]+)%% D ([%d%.]+)%%$", "덱 함정 %1%% | 빈칸 %2%% | 루비 %3%% 사파이어 %4%% 에메랄드 %5%% 다이아 %6%%")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^%+(%d+) more$", "+%1개 더")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^x(%d+)$", "x%1")
+    if n > 0 then
+        return out
+    end
+    out = out:gsub("^ruby$", "루비"):gsub("^sapphire$", "사파이어"):gsub("^emerald$", "에메랄드"):gsub("^diamond$", "다이아몬드")
+    return out
+end
+
+local function loadUIFont(size, bold)
+    local candidates
+    if bold then
+        candidates = {
+            "assets/fonts/malgunbd.ttf",
+            "assets/fonts/malgun.ttf",
+            "C:/Windows/Fonts/malgunbd.ttf",
+            "C:/Windows/Fonts/malgun.ttf",
+            "C:/Windows/Fonts/gulim.ttc"
+        }
+    else
+        candidates = {
+            "assets/fonts/malgun.ttf",
+            "assets/fonts/malgunbd.ttf",
+            "C:/Windows/Fonts/malgun.ttf",
+            "C:/Windows/Fonts/gulim.ttc"
+        }
+    end
+
+    for _, path in ipairs(candidates) do
+        local ok, font = pcall(love.graphics.newFont, path, size)
+        if ok and font then
+            return font
+        end
+    end
+    return love.graphics.newFont(size)
+end
+
+local function addDeckDelta(target, delta)
+    if not delta then
+        return
+    end
+    target.deckDelta = target.deckDelta or {}
+    for key, value in pairs(delta) do
+        target.deckDelta[key] = (target.deckDelta[key] or 0) + value
+    end
+end
+
+local BLIND_POOL = {
+    {
+        id = "market_chaos",
+        name = "Market Chaos",
+        desc = "Market volatility x2.",
+        apply = function(stageFx)
+            stageFx.marketChaos = stageFx.marketChaos * 2.0
+        end
+    },
+    {
+        id = "no_safety",
+        name = "No Safety",
+        desc = "No trap shield this stage.",
+        apply = function(stageFx)
+            stageFx.forceNoSafety = true
+        end
+    },
+    {
+        id = "high_stakes",
+        name = "High Stakes",
+        desc = "Trap up. Higher risk cap.",
+        apply = function(stageFx)
+            addDeckDelta(stageFx, {
+                trap = 0.06,
+                empty = -0.06
+            })
+            stageFx.riskCapBonus = stageFx.riskCapBonus + 0.35
+        end
+    },
+    {
+        id = "greed_field",
+        name = "Greed Field",
+        desc = "Emerald up. Empty penalty up.",
+        apply = function(stageFx)
+            addDeckDelta(stageFx, {
+                emerald = 0.07,
+                empty = -0.04,
+                trap = -0.03
+            })
+            stageFx.emptyPenaltyMult = stageFx.emptyPenaltyMult * 1.45
+        end
+    }
+}
+
+local BOSS_PASSIVES_BY_STAGE = {
+    [1] = {
+        id = "tax_auditor",
+        name = "Tax Auditor",
+        desc = "Stage clear coin reward -20%.",
+        apply = function(stageFx)
+            stageFx.stageRewardMult = stageFx.stageRewardMult * 0.80
+        end
+    },
+    [2] = {
+        id = "thin_vein",
+        name = "Thin Vein",
+        desc = "All gem score -8%.",
+        apply = function(stageFx)
+            stageFx.gemGainMult = stageFx.gemGainMult * 0.92
+        end
+    },
+    [3] = {
+        id = "volatile_core",
+        name = "Volatile Core",
+        desc = "Trap penalties +35%.",
+        apply = function(stageFx)
+            stageFx.trapPenaltyMult = stageFx.trapPenaltyMult * 1.35
+        end
+    },
+    [4] = {
+        id = "abyss_dealer",
+        name = "Abyss Dealer",
+        desc = "Crit chance up. Risk cap up.",
+        apply = function(stageFx)
+            stageFx.critChanceBonus = stageFx.critChanceBonus + 0.08
+            stageFx.riskCapBonus = stageFx.riskCapBonus + 0.25
+        end
+    }
+}
+
+local function newPendingStageEffects()
+    return {
+        scoreMult = 1.0,
+        riskBonus = 0,
+        marketBonusGem = nil,
+        extraTrapShield = 0,
+        chainBonusMult = 1.0,
+        trapPenaltyMult = 1.0,
+        allIn = false,
+        comboBreakAfterMine = false,
+        marketChaos = 1.0,
+        riskCapBonus = 0,
+        emptyPenaltyMult = 1.0,
+        stageRewardMult = 1.0,
+        gemGainMult = 1.0,
+        forceNoSafety = false,
+        critChanceBonus = 0,
+        deckDelta = {}
+    }
+end
+
+local function newActiveStageEffects()
+    return {
+        scoreMult = 1.0,
+        riskBonus = 0,
+        marketBonusGem = nil,
+        extraTrapShield = 0,
+        chainBonusMult = 1.0,
+        trapPenaltyMult = 1.0,
+        allIn = false,
+        comboBreakAfterMine = false,
+        marketChaos = 1.0,
+        riskCapBonus = 0,
+        emptyPenaltyMult = 1.0,
+        stageRewardMult = 1.0,
+        gemGainMult = 1.0,
+        forceNoSafety = false,
+        critChanceBonus = 0,
+        deckDelta = {}
+    }
+end
+
 local function patchLoveColorCompatibility()
     local rawSetColor = love.graphics.setColor
     local rawSetBackgroundColor = love.graphics.setBackgroundColor
+    local rawPrint = love.graphics.print
+    local rawPrintf = love.graphics.printf
 
     local function normalizeRGBA(r, g, b, a)
         if type(r) ~= "number" then
@@ -113,6 +647,20 @@ local function patchLoveColorCompatibility()
         r, g, b, a = normalizeRGBA(r, g, b, a)
         return rawSetBackgroundColor(r, g, b, a)
     end
+
+    love.graphics.print = function(text, ...)
+        if type(text) == "string" then
+            text = localizeText(text)
+        end
+        return rawPrint(text, ...)
+    end
+
+    love.graphics.printf = function(text, ...)
+        if type(text) == "string" then
+            text = localizeText(text)
+        end
+        return rawPrintf(text, ...)
+    end
 end
 
 local function clamp(value, minValue, maxValue)
@@ -129,6 +677,70 @@ local function shallowCopy(source)
         out[key] = value
     end
     return out
+end
+
+local function logicalDimensions()
+    return render.virtualW, render.virtualH
+end
+
+local function updateRenderPresentation()
+    local sw, sh = love.graphics.getDimensions()
+    render.presentW = sw
+    render.presentH = sh
+    render.offX = 0
+    render.offY = 0
+    render.presentScaleX = sw / math.max(1, render.lowW)
+    render.presentScaleY = sh / math.max(1, render.lowH)
+end
+
+local function initRenderTargets()
+    local sw, sh = love.graphics.getDimensions()
+    render.virtualW = sw
+    render.virtualH = sh
+    render.lowW = math.max(960, math.floor(sw * (render.lowFactor or 0.95) + 0.5))
+    render.lowH = math.max(540, math.floor(sh * (render.lowFactor or 0.95) + 0.5))
+    render.lowW = math.min(render.lowW, sw)
+    render.lowH = math.min(render.lowH, sh)
+    render.hiCanvas = love.graphics.newCanvas(render.virtualW, render.virtualH)
+    render.lowCanvas = love.graphics.newCanvas(render.lowW, render.lowH)
+    render.hiCanvas:setFilter("nearest", "nearest")
+    render.lowCanvas:setFilter("nearest", "nearest")
+    updateRenderPresentation()
+end
+
+local function screenToVirtual(x, y)
+    if not render.useLowRes then
+        return x, y
+    end
+    local px = x - render.offX
+    local py = y - render.offY
+    if px < 0 or py < 0 or px >= render.presentW or py >= render.presentH then
+        return nil, nil
+    end
+    local lowX = px / render.presentScaleX
+    local lowY = py / render.presentScaleY
+    local vx = lowX * (render.virtualW / render.lowW)
+    local vy = lowY * (render.virtualH / render.lowH)
+    return vx, vy
+end
+
+local function resetUIHitboxes()
+    ui.hit.mine = nil
+    ui.hit.toolReveal = nil
+    ui.hit.toolFlag = nil
+    ui.hit.shopCards = {}
+    ui.hit.shopReroll = nil
+    ui.hit.shopContinue = nil
+    ui.hit.stageConfirm = nil
+    ui.hit.endRestart = nil
+end
+
+local function setHitbox(key, x, y, w, h)
+    ui.hit[key] = { x = x, y = y, w = w, h = h }
+end
+
+local function pointInRect(x, y, rect)
+    return rect and x >= rect.x and y >= rect.y and x <= rect.x + rect.w and y <= rect.y + rect.h
 end
 
 local function normalizeDeck(deck)
@@ -372,6 +984,13 @@ local function spawnFloatText(text, x, y, color, scale)
     }
 end
 
+local function activeStageValue(key, defaultValue)
+    if game.activeStage and game.activeStage[key] ~= nil then
+        return game.activeStage[key]
+    end
+    return defaultValue
+end
+
 local function comboMultiplier(combo)
     local growth = 0.45 + (game.relicStats.comboGrowth or 0)
     return clamp(1 + (combo - 1) * growth, 1.0, 4.5)
@@ -383,14 +1002,17 @@ local function riskMultiplier()
         ratio = game.board:countRevealedLike() / game.board:totalCells()
     end
     local base = 1 + (1 - clamp(ratio, 0, 1)) * 1.30
-    return clamp(base + (game.pendingStage.riskBonus or 0), 1.0, 2.6)
+    local cap = 2.6 + activeStageValue("riskCapBonus", 0)
+    return clamp(base + activeStageValue("riskBonus", 0), 1.0, cap)
 end
 
 local function criticalChanceFromRisk(riskMult)
-    if riskMult < 1.85 then
-        return 0
+    local chance = 0
+    if riskMult >= 1.85 then
+        chance = clamp((riskMult - 1.85) * 0.55, 0, 0.32)
     end
-    return clamp((riskMult - 1.85) * 0.55, 0, 0.32)
+    chance = chance + activeStageValue("critChanceBonus", 0)
+    return clamp(chance, 0, 0.50)
 end
 
 local function currentFeverMultiplier()
@@ -435,7 +1057,7 @@ end
 local function relicMultiplier(gem)
     local mult = game.relicStats.globalScore
     mult = mult * (1 + (game.relicStats.gemBonus[gem] or 0))
-    mult = mult * (game.pendingStage.scoreMult or 1.0)
+    mult = mult * activeStageValue("scoreMult", 1.0)
     return mult
 end
 
@@ -445,27 +1067,35 @@ local function marketMultiplier(gem)
     return market * bonus
 end
 
-local function rollMarket(stage)
+local function rollMarket(stage, marketChaos, bonusGem)
     local market = {}
     local stageScale = 1 + (stage - 1) * 0.08
+    local chaos = marketChaos or 1.0
     for gem, meta in pairs(GEM_META) do
-        local swing = (love.math.random() * 2 - 1) * meta.volatility * stageScale
+        local swing = (love.math.random() * 2 - 1) * meta.volatility * stageScale * chaos
         local mult = 1 + swing
-        if love.math.random() < meta.volatility * 0.25 then
-            mult = mult + love.math.random() * meta.volatility * 1.7
+        if love.math.random() < meta.volatility * 0.25 * chaos then
+            mult = mult + love.math.random() * meta.volatility * 1.7 * chaos
         end
         market[gem] = clamp(mult, meta.min, meta.max)
     end
-    if game.pendingStage.marketBonusGem then
-        local gem = game.pendingStage.marketBonusGem
+    if bonusGem then
+        local gem = bonusGem
         market[gem] = clamp((market[gem] or 1.0) + 0.45, 0.5, 3.2)
-        game.pendingStage.marketBonusGem = nil
     end
     return market
 end
 
 local function updateBoardLayout()
-    local areaX, areaY, areaW, areaH = 46, 206, 980, 548
+    local winW, winH = logicalDimensions()
+    local marginX = 24
+    local topHudBottom = 204
+    local rightPanelW = 230
+    local panelGap = 18
+    local areaX = marginX
+    local areaY = topHudBottom
+    local areaW = math.max(500, winW - marginX * 2 - rightPanelW - panelGap)
+    local areaH = math.max(340, winH - areaY - 22)
     local cell = math.floor(math.min(areaW / game.board.width, areaH / game.board.height))
     cell = clamp(cell, 18, 50)
     local boardW = cell * game.board.width
@@ -481,20 +1111,91 @@ local function getStageConfig(stage)
     return STAGE_CONFIGS[stage] or STAGE_CONFIGS[#STAGE_CONFIGS]
 end
 
+local function pickBlindForStage()
+    local available = {}
+    game.usedBlinds = game.usedBlinds or {}
+    for _, blind in ipairs(BLIND_POOL) do
+        if not game.usedBlinds[blind.id] then
+            available[#available + 1] = blind
+        end
+    end
+    if #available == 0 then
+        game.usedBlinds = {}
+        for _, blind in ipairs(BLIND_POOL) do
+            available[#available + 1] = blind
+        end
+    end
+    local picked = available[love.math.random(1, #available)]
+    game.usedBlinds[picked.id] = true
+    return picked
+end
+
+local function buildStageDeck(baseDeck, stageFx)
+    local out = shallowCopy(baseDeck)
+    if stageFx and stageFx.deckDelta then
+        for key, value in pairs(stageFx.deckDelta) do
+            out[key] = (out[key] or 0) + value
+        end
+    end
+    normalizeDeck(out)
+    return out
+end
+
+local function prepareActiveStageEffects(stage)
+    local stageFx = newActiveStageEffects()
+    local pending = game.pendingStage or newPendingStageEffects()
+    stageFx.scoreMult = pending.scoreMult or 1.0
+    stageFx.riskBonus = pending.riskBonus or 0
+    stageFx.marketBonusGem = pending.marketBonusGem
+    stageFx.extraTrapShield = pending.extraTrapShield or 0
+    stageFx.chainBonusMult = pending.chainBonusMult or 1.0
+    stageFx.trapPenaltyMult = pending.trapPenaltyMult or 1.0
+    stageFx.allIn = pending.allIn == true
+    stageFx.comboBreakAfterMine = pending.comboBreakAfterMine == true
+    stageFx.marketChaos = pending.marketChaos or 1.0
+    stageFx.riskCapBonus = pending.riskCapBonus or 0
+    stageFx.emptyPenaltyMult = pending.emptyPenaltyMult or 1.0
+    stageFx.stageRewardMult = pending.stageRewardMult or 1.0
+    stageFx.gemGainMult = pending.gemGainMult or 1.0
+    stageFx.forceNoSafety = pending.forceNoSafety == true
+    stageFx.critChanceBonus = pending.critChanceBonus or 0
+    stageFx.deckDelta = shallowCopy(pending.deckDelta or {})
+
+    local blind = pickBlindForStage()
+    if blind and blind.apply then
+        blind.apply(stageFx)
+    end
+
+    local boss = BOSS_PASSIVES_BY_STAGE[stage]
+    if boss and boss.apply then
+        boss.apply(stageFx)
+    end
+
+    return stageFx, blind, boss
+end
+
 local function beginStage(stage)
     game.stage = stage
     game.stageScore = 0
     game.combo = 0
     game.maxCombo = 0
     game.mode = "play"
-    game.pendingStage.scoreMult = game.pendingStage.scoreMult or 1.0
-    game.pendingStage.riskBonus = game.pendingStage.riskBonus or 0
-    game.trapShieldLeft = (game.relicStats.trapShieldPerStage or 0) + (game.pendingStage.extraTrapShield or 0)
-    game.pendingStage.extraTrapShield = 0
+    local stageFx, blind, boss = prepareActiveStageEffects(stage)
+    game.activeStage = stageFx
+    game.currentBlind = blind
+    game.currentBossPassive = boss
+    if stageFx.forceNoSafety then
+        game.trapShieldLeft = 0
+    else
+        game.trapShieldLeft = (game.relicStats.trapShieldPerStage or 0) + (stageFx.extraTrapShield or 0)
+    end
     game.lastComboReward = 0
     game.fever.charge = 0
     game.fever.activeHits = 0
     game.mineSequence = nil
+    if not game.mouseTool then
+        game.mouseTool = "reveal"
+    end
     game.stageClearData = nil
     game.defeatDelay = nil
     game.defeatReason = nil
@@ -504,11 +1205,20 @@ local function beginStage(stage)
     game.targetScore = cfg.target
     game.revealsLeft = cfg.reveals
     game.minesLeft = cfg.mines
-    game.board = Board.new(cfg.width, cfg.height, game.deck)
-    game.market = rollMarket(stage)
+    local stageDeck = buildStageDeck(game.deck, stageFx)
+    game.stageDeck = stageDeck
+    game.board = Board.new(cfg.width, cfg.height, stageDeck)
+    game.market = rollMarket(stage, stageFx.marketChaos, stageFx.marketBonusGem)
+    game.pendingStage = newPendingStageEffects()
     updateBoardLayout()
 
     addMessage(string.format("Stage %d start - Target %d", game.stage, game.targetScore), { 179, 208, 255 })
+    if blind then
+        addMessage(string.format("Blind: %s - %s", blind.name, blind.desc), { 236, 202, 144 })
+    end
+    if boss then
+        addMessage(string.format("Boss Passive: %s - %s", boss.name, boss.desc), { 255, 166, 166 })
+    end
     addMessage("Hint: left number is adjacent gems, right number is adjacent traps.", { 194, 224, 255 })
     triggerFlash(126, 178, 255, 0.08, 3.6)
     playSfx("reveal_big", 1.08, 0.9)
@@ -529,14 +1239,17 @@ local function startRun()
     resetFeedbackState()
     game.market = {}
     game.deck = shallowCopy(BASE_DECK)
+    game.stageDeck = nil
     normalizeDeck(game.deck)
     game.shopInventory = {}
     game.shopRerollCount = 0
     game.shopRerollCost = 30
+    game.shopBuyHistory = {}
     game.relicInventory = {}
     game.nextStage = 2
     game.trapShieldLeft = 0
     game.mineSequence = nil
+    game.mouseTool = "reveal"
     game.stageClearData = nil
     game.defeatDelay = nil
     game.defeatReason = nil
@@ -553,12 +1266,11 @@ local function startRun()
         trapShieldPerStage = 0,
         marketBonus = 0
     }
-    game.pendingStage = {
-        scoreMult = 1.0,
-        riskBonus = 0,
-        marketBonusGem = nil,
-        extraTrapShield = 0
-    }
+    game.pendingStage = newPendingStageEffects()
+    game.activeStage = newActiveStageEffects()
+    game.currentBlind = nil
+    game.currentBossPassive = nil
+    game.usedBlinds = {}
     game.fever = {
         threshold = FEVER_DEFAULT.threshold,
         maxHits = FEVER_DEFAULT.maxHits,
@@ -571,14 +1283,15 @@ local function startRun()
 end
 
 local function deckPercentText()
+    local deckRef = game.stageDeck or game.deck
     return string.format(
         "Deck Trap %.0f%% | Empty %.0f%% | R %.0f%% S %.0f%% E %.0f%% D %.0f%%",
-        game.deck.trap * 100,
-        game.deck.empty * 100,
-        game.deck.ruby * 100,
-        game.deck.sapphire * 100,
-        game.deck.emerald * 100,
-        game.deck.diamond * 100
+        (deckRef.trap or 0) * 100,
+        (deckRef.empty or 0) * 100,
+        (deckRef.ruby or 0) * 100,
+        (deckRef.sapphire or 0) * 100,
+        (deckRef.emerald or 0) * 100,
+        (deckRef.diamond or 0) * 100
     )
 end
 
@@ -595,6 +1308,7 @@ end
 local function resolveStageClear()
     local over = math.max(0, game.stageScore - game.targetScore)
     local reward = 70 + game.stage * 30 + math.floor(over / 280) + game.maxCombo * 4
+    reward = round(reward * activeStageValue("stageRewardMult", 1.0))
     game.coins = game.coins + reward
     game.totalScore = game.totalScore + game.stageScore
 
@@ -636,6 +1350,11 @@ end
 local function failRun(reason)
     if game.mode == "gameover" or game.mode == "victory" then
         return
+    end
+    if activeStageValue("allIn", false) then
+        game.totalScore = 0
+        game.stageScore = 0
+        addMessage("ALL IN collapsed. Total score reset to 0.", { 255, 120, 120 })
     end
     game.mode = "defeat_delay"
     game.defeatDelay = 0.85
@@ -850,15 +1569,270 @@ local function makeShopPool()
         end
     })
 
+    push({
+        id = "ghost_allin",
+        title = "Ghost Contract: All In",
+        desc = "Next stage score x1.80. If failed, total score resets to 0.",
+        cost = 112,
+        rarity = "epic",
+        duration = "stage",
+        weight = 0.55,
+        duplicateLimit = 1,
+        apply = function()
+            game.pendingStage.scoreMult = (game.pendingStage.scoreMult or 1.0) * 1.80
+            game.pendingStage.allIn = true
+        end
+    })
+
+    push({
+        id = "ghost_blood_multiplier",
+        title = "Ghost Contract: Blood Multiplier",
+        desc = "Next stage risk +0.30 and trap penalty up.",
+        cost = 96,
+        rarity = "epic",
+        duration = "stage",
+        weight = 0.65,
+        duplicateLimit = 1,
+        apply = function()
+            game.pendingStage.riskBonus = (game.pendingStage.riskBonus or 0) + 0.30
+            game.pendingStage.trapPenaltyMult = (game.pendingStage.trapPenaltyMult or 1.0) + 0.45
+        end
+    })
+
+    push({
+        id = "ghost_chain_mania",
+        title = "Ghost Contract: Chain Mania",
+        desc = "Next stage chain bonus x2. Combo breaks after mining.",
+        cost = 92,
+        rarity = "epic",
+        duration = "stage",
+        weight = 0.65,
+        duplicateLimit = 1,
+        apply = function()
+            game.pendingStage.chainBonusMult = (game.pendingStage.chainBonusMult or 1.0) * 2.0
+            game.pendingStage.comboBreakAfterMine = true
+        end
+    })
+
+    push({
+        id = "ghost_jackpot_surge",
+        title = "Ghost Contract: Jackpot Surge",
+        desc = "Next stage gem gain x1.35, trap penalties up.",
+        cost = 104,
+        rarity = "epic",
+        duration = "stage",
+        weight = 0.58,
+        duplicateLimit = 1,
+        apply = function()
+            game.pendingStage.gemGainMult = (game.pendingStage.gemGainMult or 1.0) * 1.35
+            game.pendingStage.trapPenaltyMult = (game.pendingStage.trapPenaltyMult or 1.0) * 1.25
+        end
+    })
+
+    push({
+        id = "ghost_glass_cannon",
+        title = "Ghost Contract: Glass Cannon",
+        desc = "Next stage score x1.45 but no safety shield.",
+        cost = 94,
+        rarity = "epic",
+        duration = "stage",
+        weight = 0.55,
+        duplicateLimit = 1,
+        apply = function()
+            game.pendingStage.scoreMult = (game.pendingStage.scoreMult or 1.0) * 1.45
+            game.pendingStage.forceNoSafety = true
+        end
+    })
+
+    push({
+        id = "ghost_shaky_hands",
+        title = "Ghost Contract: Shaky Hands",
+        desc = "Next stage risk +0.25, empty penalty x1.50.",
+        cost = 82,
+        rarity = "epic",
+        duration = "stage",
+        weight = 0.72,
+        duplicateLimit = 1,
+        apply = function()
+            game.pendingStage.riskBonus = (game.pendingStage.riskBonus or 0) + 0.25
+            game.pendingStage.emptyPenaltyMult = (game.pendingStage.emptyPenaltyMult or 1.0) * 1.50
+        end
+    })
+
+    push({
+        id = "ghost_vein_shift",
+        title = "Ghost Contract: Vein Shift",
+        desc = "Next stage emerald vein up, trap chance up.",
+        cost = 88,
+        rarity = "epic",
+        duration = "stage",
+        weight = 0.63,
+        duplicateLimit = 1,
+        apply = function()
+            addDeckDelta(game.pendingStage, {
+                emerald = 0.09,
+                trap = 0.04,
+                empty = -0.13
+            })
+            game.pendingStage.marketChaos = (game.pendingStage.marketChaos or 1.0) * 1.20
+        end
+    })
+
+    push({
+        id = "ghost_last_chance",
+        title = "Ghost Contract: Last Chance",
+        desc = "Next stage +2 shield, but clear reward x0.72.",
+        cost = 78,
+        rarity = "epic",
+        duration = "stage",
+        weight = 0.68,
+        duplicateLimit = 1,
+        apply = function()
+            game.pendingStage.extraTrapShield = (game.pendingStage.extraTrapShield or 0) + 2
+            game.pendingStage.stageRewardMult = (game.pendingStage.stageRewardMult or 1.0) * 0.72
+        end
+    })
+
+    push({
+        id = "ghost_crit_ritual",
+        title = "Ghost Contract: Crit Ritual",
+        desc = "Next stage crit chance +12%, trap penalties up.",
+        cost = 102,
+        rarity = "epic",
+        duration = "stage",
+        weight = 0.56,
+        duplicateLimit = 1,
+        apply = function()
+            game.pendingStage.critChanceBonus = (game.pendingStage.critChanceBonus or 0) + 0.12
+            game.pendingStage.trapPenaltyMult = (game.pendingStage.trapPenaltyMult or 1.0) * 1.30
+        end
+    })
+
+    push({
+        id = "ghost_mirror_tax",
+        title = "Ghost Contract: Mirror Tax",
+        desc = "Next stage clear reward x1.90, gem gain x0.82.",
+        cost = 86,
+        rarity = "epic",
+        duration = "stage",
+        weight = 0.60,
+        duplicateLimit = 1,
+        apply = function()
+            game.pendingStage.stageRewardMult = (game.pendingStage.stageRewardMult or 1.0) * 1.90
+            game.pendingStage.gemGainMult = (game.pendingStage.gemGainMult or 1.0) * 0.82
+        end
+    })
+
+    push({
+        id = "instant_cash",
+        title = "Instant: Emergency Cashout",
+        desc = "Gain +55 coins instantly.",
+        cost = 38,
+        rarity = "common",
+        duration = "instant",
+        weight = 1.5,
+        duplicateLimit = 3,
+        apply = function()
+            game.coins = game.coins + 55
+        end
+    })
+
     return pool
 end
 
+local SHOP_RARITY_WEIGHT = {
+    common = 1.8,
+    uncommon = 1.25,
+    rare = 0.95,
+    epic = 0.55
+}
+
+local SHOP_RARITY_COLORS = {
+    common = { 126, 206, 136 },
+    uncommon = { 138, 187, 247 },
+    rare = { 201, 152, 255 },
+    epic = { 255, 158, 104 }
+}
+
+local function withShopMeta(item)
+    local id = item.id or ""
+    if not item.rarity then
+        if string.sub(id, 1, 6) == "ghost_" then
+            item.rarity = "epic"
+        elseif string.sub(id, 1, 6) == "relic_" then
+            item.rarity = "rare"
+        elseif string.sub(id, 1, 5) == "card_" then
+            item.rarity = "uncommon"
+        elseif string.sub(id, 1, 8) == "instant_" then
+            item.rarity = "common"
+        else
+            item.rarity = "common"
+        end
+    end
+
+    if not item.duration then
+        if string.sub(id, 1, 6) == "relic_" or string.sub(id, 1, 5) == "deck_" then
+            item.duration = "run"
+        elseif string.sub(id, 1, 8) == "instant_" then
+            item.duration = "instant"
+        else
+            item.duration = "stage"
+        end
+    end
+
+    if not item.weight then
+        item.weight = SHOP_RARITY_WEIGHT[item.rarity] or 1.0
+    end
+
+    if not item.duplicateLimit then
+        if string.sub(id, 1, 6) == "relic_" then
+            item.duplicateLimit = 2
+        elseif string.sub(id, 1, 5) == "deck_" then
+            item.duplicateLimit = 3
+        elseif string.sub(id, 1, 5) == "card_" then
+            item.duplicateLimit = 2
+        elseif string.sub(id, 1, 6) == "ghost_" then
+            item.duplicateLimit = 1
+        elseif string.sub(id, 1, 8) == "instant_" then
+            item.duplicateLimit = 4
+        else
+            item.duplicateLimit = 2
+        end
+    end
+
+    return item
+end
+
+local function pickWeightedIndex(items)
+    local total = 0
+    for _, item in ipairs(items) do
+        total = total + math.max(0.01, item.weight or 1)
+    end
+    local roll = love.math.random() * total
+    local acc = 0
+    for i, item in ipairs(items) do
+        acc = acc + math.max(0.01, item.weight or 1)
+        if roll <= acc then
+            return i
+        end
+    end
+    return #items
+end
+
 local function refreshShopInventory()
-    local pool = makeShopPool()
+    local rawPool = makeShopPool()
+    local pool = {}
+    for _, item in ipairs(rawPool) do
+        item = withShopMeta(item)
+        local bought = (game.shopBuyHistory and game.shopBuyHistory[item.id]) or 0
+        if bought < (item.duplicateLimit or 99) then
+            pool[#pool + 1] = item
+        end
+    end
     local picks = {}
     local count = math.min(6, #pool)
     for _ = 1, count do
-        local idx = love.math.random(1, #pool)
+        local idx = pickWeightedIndex(pool)
         picks[#picks + 1] = pool[idx]
         table.remove(pool, idx)
     end
@@ -877,6 +1851,7 @@ local function buyShopItem(index)
     end
     game.coins = game.coins - item.cost
     item.apply()
+    game.shopBuyHistory[item.id] = (game.shopBuyHistory[item.id] or 0) + 1
     if type(item.id) == "string" and string.sub(item.id, 1, 6) == "relic_" then
         game.relicInventory[item.id] = (game.relicInventory[item.id] or 0) + 1
     end
@@ -898,8 +1873,16 @@ local function rerollShop()
 end
 
 local function continueAfterShop()
-    game.pendingStage.scoreMult = clamp(game.pendingStage.scoreMult, 1.0, 2.5)
-    game.pendingStage.riskBonus = clamp(game.pendingStage.riskBonus, 0, 0.8)
+    game.pendingStage.scoreMult = clamp(game.pendingStage.scoreMult, 1.0, 3.2)
+    game.pendingStage.riskBonus = clamp(game.pendingStage.riskBonus, 0, 1.1)
+    game.pendingStage.chainBonusMult = clamp(game.pendingStage.chainBonusMult, 1.0, 2.5)
+    game.pendingStage.trapPenaltyMult = clamp(game.pendingStage.trapPenaltyMult, 1.0, 2.4)
+    game.pendingStage.marketChaos = clamp(game.pendingStage.marketChaos, 1.0, 2.8)
+    game.pendingStage.riskCapBonus = clamp(game.pendingStage.riskCapBonus, 0, 0.8)
+    game.pendingStage.emptyPenaltyMult = clamp(game.pendingStage.emptyPenaltyMult, 1.0, 2.2)
+    game.pendingStage.stageRewardMult = clamp(game.pendingStage.stageRewardMult, 0.6, 2.2)
+    game.pendingStage.gemGainMult = clamp(game.pendingStage.gemGainMult, 0.65, 1.8)
+    game.pendingStage.critChanceBonus = clamp(game.pendingStage.critChanceBonus, 0, 0.25)
     beginStage(game.nextStage)
     refreshShopInventory()
 end
@@ -935,7 +1918,7 @@ local function processMinedGemStep(seq, kind, x, y)
         wasCrit = true
     end
 
-    local gain = round(base * comboMult * riskMult * relicMult * marketMult * feverMult * critMult)
+    local gain = round(base * comboMult * riskMult * relicMult * marketMult * feverMult * critMult * activeStageValue("gemGainMult", 1.0))
     game.stageScore = game.stageScore + gain
 
     local fxX, fxY = boardCellCenter(x, y)
@@ -978,7 +1961,7 @@ local function applyMineSequenceSummary(seq)
         local count = seq.kindCounts[kind] or 0
         if count >= 2 then
             local chainBase = GEM_META[kind].base
-            local chainBonus = round(chainBase * (count - 1) * 1.15 * marketMultiplier(kind))
+            local chainBonus = round(chainBase * (count - 1) * 1.15 * marketMultiplier(kind) * activeStageValue("chainBonusMult", 1.0))
             if currentFeverMultiplier() > 1 then
                 chainBonus = round(chainBonus * 1.2)
             end
@@ -999,7 +1982,7 @@ local function applyMineSequenceSummary(seq)
     end
 
     if seq.empties > 0 then
-        local penaltyBase = 70 * seq.empties
+        local penaltyBase = 70 * seq.empties * activeStageValue("emptyPenaltyMult", 1.0)
         local penalty = round(penaltyBase * (1 - game.relicStats.emptyPenaltyReduction))
         game.stageScore = math.max(0, game.stageScore - penalty)
         resetComboState()
@@ -1013,6 +1996,11 @@ local function applyMineSequenceSummary(seq)
 
     if not seq.minedAnyGem and seq.empties == 0 then
         resetComboState()
+    end
+
+    if activeStageValue("comboBreakAfterMine", false) and seq.minedAnyGem then
+        resetComboState()
+        addMessage("Chain Mania drawback: combo reset after mining.", { 255, 188, 140 })
     end
 
     if game.stageScore >= game.targetScore then
@@ -1043,9 +2031,10 @@ local function processMineSequenceStep(seq, pick)
         if game.trapShieldLeft > 0 then
             game.trapShieldLeft = game.trapShieldLeft - 1
             resetComboState()
-            game.stageScore = math.max(0, game.stageScore - 120)
-            addMessage("Trap blocked by shield! Score -120.", { 252, 215, 143 })
-            spawnFloatText("-120", fxX, fxY - 10, { 255, 192, 128 }, 1.15)
+            local shieldPenalty = round(120 * activeStageValue("trapPenaltyMult", 1.0))
+            game.stageScore = math.max(0, game.stageScore - shieldPenalty)
+            addMessage(string.format("Trap blocked by shield! Score -%d.", shieldPenalty), { 252, 215, 143 })
+            spawnFloatText("-" .. shieldPenalty, fxX, fxY - 10, { 255, 192, 128 }, 1.15)
             triggerShake(12, 0.28)
             triggerFlash(255, 158, 72, 0.18, 3.0)
             playSfx("shield")
@@ -1177,15 +2166,16 @@ local function revealAt(cx, cy)
     end
     game.revealsLeft = game.revealsLeft - 1
     if result.trap then
-        game.stageScore = math.max(0, game.stageScore - 220)
+        local revealTrapPenalty = round(220 * activeStageValue("trapPenaltyMult", 1.0))
+        game.stageScore = math.max(0, game.stageScore - revealTrapPenalty)
         resetComboState()
         local fxX, fxY = boardCellCenter(cx, cy)
         spawnBurst(fxX, fxY, { 255, 98, 98 }, 14, 172)
-        spawnFloatText("-220", fxX, fxY - 8, { 255, 171, 141 }, 1.08)
+        spawnFloatText("-" .. revealTrapPenalty, fxX, fxY - 8, { 255, 171, 141 }, 1.08)
         triggerShake(10, 0.18)
         triggerFlash(255, 88, 88, 0.14, 2.8)
         playSfx("trap", 1.1, 0.9)
-        addMessage("Trap triggered on reveal. Score -220.", { 255, 164, 164 })
+        addMessage(string.format("Trap triggered on reveal. Score -%d.", revealTrapPenalty), { 255, 164, 164 })
     elseif result.gem then
         local fxX, fxY = boardCellCenter(cx, cy)
         spawnBurst(fxX, fxY, GEM_META[result.gem].color, 8, 126)
@@ -1417,6 +2407,34 @@ local function collectOwnedRelics()
     return list
 end
 
+local function drawModifierCard(x, y, w, h, label, name, desc, accent)
+    accent = accent or { 156, 178, 214 }
+    love.graphics.setColor(24, 30, 44, 0.95)
+    love.graphics.rectangle("fill", x, y, w, h, 8, 8)
+    love.graphics.setColor(accent[1], accent[2], accent[3], 0.88)
+    love.graphics.rectangle("line", x, y, w, h, 8, 8)
+
+    love.graphics.setFont(fonts.tiny)
+    love.graphics.setColor(accent[1], accent[2], accent[3], 0.98)
+    love.graphics.print(label, x + 10, y + 8)
+
+    love.graphics.setFont(fonts.small)
+    love.graphics.setColor(234, 242, 255)
+    love.graphics.print(name, x + 10, y + 24)
+
+    love.graphics.setFont(fonts.tiny)
+    love.graphics.setColor(176, 192, 220)
+    love.graphics.printf(desc, x + 10, y + 44, w - 54, "left")
+
+    local cx = x + w - 20
+    local cy = y + h * 0.5
+    love.graphics.setColor(accent[1], accent[2], accent[3], 0.9)
+    love.graphics.circle("line", cx, cy, 10)
+    love.graphics.circle("line", cx, cy, 6)
+    love.graphics.line(cx - 7, cy, cx + 7, cy)
+    love.graphics.line(cx, cy - 7, cx, cy + 7)
+end
+
 local function drawRelicPanel()
     if not game.board then
         return
@@ -1439,19 +2457,29 @@ local function drawRelicPanel()
 
     love.graphics.setColor(225, 235, 252)
     love.graphics.setFont(fonts.small)
-    love.graphics.print("OWNED RELICS", panelX + 12, panelY + 10)
+    love.graphics.print("MODIFIERS / RELICS", panelX + 12, panelY + 10)
+
+    local blindName = (game.currentBlind and game.currentBlind.name) or "No Blind"
+    local blindDesc = (game.currentBlind and game.currentBlind.desc) or "No special stage blind."
+    local bossName = (game.currentBossPassive and game.currentBossPassive.name) or "No Boss Passive"
+    local bossDesc = (game.currentBossPassive and game.currentBossPassive.desc) or "No boss modifier."
+
+    local cardX = panelX + 10
+    local cardW = panelW - 20
+    drawModifierCard(cardX, panelY + 34, cardW, 70, "BLIND", blindName, blindDesc, { 236, 202, 144 })
+    drawModifierCard(cardX, panelY + 110, cardW, 70, "BOSS", bossName, bossDesc, { 255, 166, 166 })
 
     if #owned == 0 then
         love.graphics.setColor(154, 170, 197)
         love.graphics.setFont(fonts.small)
-        love.graphics.printf("No relics yet.\nBuy relic items in shop.", panelX + 12, panelY + 52, panelW - 24, "left")
+        love.graphics.printf("No relics yet.\nBuy relic items in shop.", panelX + 12, panelY + 192, panelW - 24, "left")
         return
     end
 
-    local slotY = panelY + 44
+    local slotY = panelY + 188
     local slotH = 56
     local drawn = 0
-    local maxSlots = math.max(1, math.floor((panelH - 54) / (slotH + 8)))
+    local maxSlots = math.max(1, math.floor((panelH - 192) / (slotH + 8)))
     for i = 1, math.min(#owned, maxSlots) do
         local item = owned[i]
         local c = item.visual.color
@@ -1593,13 +2621,24 @@ local function drawTopHud()
         love.graphics.print(title, x + 12, y + 8)
     end
 
-    local scoreX, scoreY, scoreW, scoreH = 20, 18, 360, 168
-    local actionX, actionY, actionW, actionH = 394, 18, 300, 168
-    local marketX, marketY, marketW, marketH = 708, 18, 552, 168
+    local screenW = love.graphics.getWidth()
+    local marginX = 20
+    local gap = 14
+    local scoreY = 18
+    local cardH = 176
+    local totalW = screenW - marginX * 2
+    local scoreW = math.floor(totalW * 0.28)
+    local actionW = math.floor(totalW * 0.24)
+    local marketW = totalW - scoreW - actionW - gap * 2
+    local scoreX = marginX
+    local actionX = scoreX + scoreW + gap
+    local marketX = actionX + actionW + gap
+    local actionY = scoreY
+    local marketY = scoreY
 
-    drawCard(scoreX, scoreY, scoreW, scoreH, "RUN STATUS", { 107, 153, 220 })
-    drawCard(actionX, actionY, actionW, actionH, "TACTICS", { 136, 176, 116 })
-    drawCard(marketX, marketY, marketW, marketH, "MARKET", { 172, 145, 228 })
+    drawCard(scoreX, scoreY, scoreW, cardH, "RUN STATUS", { 107, 153, 220 })
+    drawCard(actionX, actionY, actionW, cardH, "TACTICS", { 136, 176, 116 })
+    drawCard(marketX, marketY, marketW, cardH, "MARKET", { 172, 145, 228 })
 
     local scoreRatio = clamp(game.stageScore / math.max(1, game.targetScore), 0, 1)
     love.graphics.setColor(208, 220, 248)
@@ -1609,12 +2648,14 @@ local function drawTopHud()
     love.graphics.print(string.format("Stage %d / %d", game.stage, game.maxStage), scoreX + 14, scoreY + 68)
     love.graphics.print(string.format("Coins %d", game.coins), scoreX + 14, scoreY + 96)
     love.graphics.print(string.format("Score %d / %d", game.stageScore, game.targetScore), scoreX + 14, scoreY + 124)
+    local scoreBarW = math.max(120, math.floor(scoreW * 0.42))
+    local scoreBarX = scoreX + scoreW - scoreBarW - 14
     love.graphics.setColor(36, 46, 64)
-    love.graphics.rectangle("fill", scoreX + 178, scoreY + 130, 166, 18, 5, 5)
+    love.graphics.rectangle("fill", scoreBarX, scoreY + 130, scoreBarW, 18, 5, 5)
     love.graphics.setColor(124, 211, 156)
-    love.graphics.rectangle("fill", scoreX + 178, scoreY + 130, 166 * scoreRatio, 18, 5, 5)
+    love.graphics.rectangle("fill", scoreBarX, scoreY + 130, scoreBarW * scoreRatio, 18, 5, 5)
     love.graphics.setColor(17, 20, 30)
-    love.graphics.rectangle("line", scoreX + 178, scoreY + 130, 166, 18, 5, 5)
+    love.graphics.rectangle("line", scoreBarX, scoreY + 130, scoreBarW, 18, 5, 5)
 
     local risk = riskMultiplier()
     local riskRatio = clamp((risk - 1.0) / 1.6, 0, 1)
@@ -1630,45 +2671,84 @@ local function drawTopHud()
     love.graphics.print(string.format("Shield %d", game.trapShieldLeft), actionX + 12, actionY + 102)
     love.graphics.print(string.format("Global x%.2f", game.relicStats.globalScore), actionX + 12, actionY + 124)
 
+    local barW = math.max(96, math.floor(actionW * 0.44))
+    local barX = actionX + actionW - barW - 12
     love.graphics.setColor(38, 46, 64)
-    love.graphics.rectangle("fill", actionX + 130, actionY + 54, 154, 14, 5, 5)
+    love.graphics.rectangle("fill", barX, actionY + 54, barW, 14, 5, 5)
     love.graphics.setColor(255, 196, 108)
-    love.graphics.rectangle("fill", actionX + 130, actionY + 54, 154 * riskRatio, 14, 5, 5)
+    love.graphics.rectangle("fill", barX, actionY + 54, barW * riskRatio, 14, 5, 5)
     love.graphics.setColor(18, 22, 31)
-    love.graphics.rectangle("line", actionX + 130, actionY + 54, 154, 14, 5, 5)
+    love.graphics.rectangle("line", barX, actionY + 54, barW, 14, 5, 5)
     love.graphics.setColor(205, 217, 238)
-    love.graphics.print(string.format("Risk x%.2f", risk), actionX + 130, actionY + 34)
+    love.graphics.print(string.format("Risk x%.2f", risk), barX, actionY + 34)
 
     love.graphics.setColor(38, 46, 64)
-    love.graphics.rectangle("fill", actionX + 130, actionY + 104, 154, 14, 5, 5)
+    love.graphics.rectangle("fill", barX, actionY + 104, barW, 14, 5, 5)
     if game.fever.activeHits > 0 then
         love.graphics.setColor(255, 132, 98)
     else
         love.graphics.setColor(255, 214, 116)
     end
-    love.graphics.rectangle("fill", actionX + 130, actionY + 104, 154 * feverRatio, 14, 5, 5)
+    love.graphics.rectangle("fill", barX, actionY + 104, barW * feverRatio, 14, 5, 5)
     love.graphics.setColor(18, 22, 31)
-    love.graphics.rectangle("line", actionX + 130, actionY + 104, 154, 14, 5, 5)
+    love.graphics.rectangle("line", barX, actionY + 104, barW, 14, 5, 5)
     love.graphics.setColor(205, 217, 238)
     if game.fever.activeHits > 0 then
-        love.graphics.print(string.format("FEVER x%.1f (%d)", game.fever.multiplier, game.fever.activeHits), actionX + 130, actionY + 124)
+        love.graphics.print(string.format("FEVER x%.1f (%d)", game.fever.multiplier, game.fever.activeHits), barX, actionY + 124)
     else
-        love.graphics.print(string.format("Fever %d/%d", game.fever.charge, game.fever.threshold), actionX + 130, actionY + 124)
+        love.graphics.print(string.format("Fever %d/%d", game.fever.charge, game.fever.threshold), barX, actionY + 124)
     end
+
+    local function drawActionButton(key, x, y, w, h, label, active, disabled)
+        setHitbox(key, x, y, w, h)
+        if disabled then
+            love.graphics.setColor(46, 54, 70, 0.92)
+        elseif active then
+            love.graphics.setColor(58, 95, 84, 0.95)
+        else
+            love.graphics.setColor(38, 46, 62, 0.95)
+        end
+        love.graphics.rectangle("fill", x, y, w, h, 7, 7)
+        if disabled then
+            love.graphics.setColor(112, 124, 146, 0.82)
+        elseif active then
+            love.graphics.setColor(164, 224, 176, 0.95)
+        else
+            love.graphics.setColor(122, 138, 165, 0.90)
+        end
+        love.graphics.rectangle("line", x, y, w, h, 7, 7)
+        love.graphics.setFont(fonts.tiny)
+        love.graphics.setColor(disabled and { 142, 154, 176 } or { 224, 236, 255 })
+        love.graphics.printf(label, x, y + 6, w, "center")
+    end
+
+    local buttonY = actionY + 146
+    local buttonGap = 8
+    local buttonW = math.floor((actionW - 24 - buttonGap * 2) / 3)
+    local revealX = actionX + 12
+    local flagX = revealX + buttonW + buttonGap
+    local mineX = flagX + buttonW + buttonGap
+    local mineDisabled = game.mineSequence and game.mineSequence.active
+
+    drawActionButton("toolReveal", revealX, buttonY, buttonW, 24, "Reveal", game.mouseTool ~= "flag", false)
+    drawActionButton("toolFlag", flagX, buttonY, buttonW, 24, "Flag", game.mouseTool == "flag", false)
+    drawActionButton("mine", mineX, buttonY, buttonW, 24, "Mine", false, mineDisabled)
 
     if game.mineSequence and game.mineSequence.active then
         love.graphics.setColor(255, 225, 148)
+        love.graphics.setFont(fonts.tiny)
         love.graphics.print(
             string.format("Mining %d / %d", math.min(game.mineSequence.index + 1, #game.mineSequence.picks), #game.mineSequence.picks),
             actionX + 12,
-            actionY + 146
+            actionY + 136
         )
     end
 
     love.graphics.setColor(205, 217, 238)
     love.graphics.setFont(fonts.small)
+    local slotW = math.floor((marketW - 40) / 4)
     for i, kind in ipairs(GEM_ORDER) do
-        local mx = marketX + 18 + (i - 1) * 132
+        local mx = marketX + 18 + (i - 1) * slotW
         local my = marketY + 44
         drawGemIcon(kind, mx + 10, my + 14, 18, 1)
         love.graphics.print(string.format("x%.2f", game.market[kind] or 1), mx + 24, my + 4)
@@ -1677,10 +2757,15 @@ local function drawTopHud()
     love.graphics.setColor(162, 178, 205)
     love.graphics.print("Hint Left=adj gems | Right=adj traps", marketX + 16, marketY + 112)
     if game.mineSequence and game.mineSequence.active then
-        love.graphics.print("Mining in sequence... wait for bam chain", marketX + 16, marketY + 134)
+        love.graphics.print("Mining in sequence... wait for bam chain", marketX + 16, marketY + 132)
     else
-        love.graphics.print("LMB Reveal | RMB Flag | Space Mine", marketX + 16, marketY + 134)
+        love.graphics.print("Mouse: buttons + click board | Keyboard: Space/R/Enter", marketX + 16, marketY + 132)
     end
+    love.graphics.setColor(230, 195, 152)
+    love.graphics.setFont(fonts.tiny)
+    local blindName = (game.currentBlind and game.currentBlind.name) or "No Blind"
+    local bossName = (game.currentBossPassive and game.currentBossPassive.name) or "No Boss Passive"
+    love.graphics.print(string.format("Blind: %s | Boss: %s", blindName, bossName), marketX + 16, marketY + 154)
 end
 
 local function drawComboFx()
@@ -1791,8 +2876,9 @@ local function drawFlashOverlay()
 end
 
 local function drawShop()
+    local screenW, screenH = love.graphics.getWidth(), love.graphics.getHeight()
     love.graphics.setColor(12, 16, 24, 0.97)
-    love.graphics.rectangle("fill", 0, 0, love.graphics.getWidth(), love.graphics.getHeight())
+    love.graphics.rectangle("fill", 0, 0, screenW, screenH)
 
     love.graphics.setColor(198, 219, 248)
     love.graphics.setFont(fonts.title)
@@ -1801,41 +2887,92 @@ local function drawShop()
     love.graphics.setFont(fonts.ui)
     love.graphics.print(string.format("Coins: %d", game.coins), 52, 90)
     love.graphics.print(string.format("Reroll Cost: %d (press R)", game.shopRerollCost), 240, 90)
-    love.graphics.print("Press number key to buy. Enter to continue.", 52, 120)
+    love.graphics.print("Click card to buy. R reroll / Enter continue.", 52, 120)
 
+    local buttonY = 84
+    local rerollX = screenW - 326
+    local continueX = screenW - 176
+    local buttonW = 130
+    local buttonH = 40
+
+    setHitbox("shopReroll", rerollX, buttonY, buttonW, buttonH)
+    setHitbox("shopContinue", continueX, buttonY, buttonW, buttonH)
+
+    local canReroll = game.coins >= game.shopRerollCost
+    love.graphics.setColor(canReroll and { 44, 54, 72, 0.96 } or { 48, 42, 50, 0.94 })
+    love.graphics.rectangle("fill", rerollX, buttonY, buttonW, buttonH, 8, 8)
+    love.graphics.setColor(canReroll and { 132, 162, 212 } or { 150, 102, 108 })
+    love.graphics.rectangle("line", rerollX, buttonY, buttonW, buttonH, 8, 8)
+    love.graphics.setFont(fonts.small)
+    love.graphics.setColor(canReroll and { 214, 228, 250 } or { 206, 168, 172 })
+    love.graphics.printf("Reroll", rerollX, buttonY + 12, buttonW, "center")
+
+    love.graphics.setColor(56, 72, 58, 0.96)
+    love.graphics.rectangle("fill", continueX, buttonY, buttonW, buttonH, 8, 8)
+    love.graphics.setColor(136, 198, 148, 0.94)
+    love.graphics.rectangle("line", continueX, buttonY, buttonW, buttonH, 8, 8)
+    love.graphics.setColor(220, 244, 224)
+    love.graphics.printf("Continue", continueX, buttonY + 12, buttonW, "center")
+
+    local cardX = 52
+    local cardW = screenW - 104
     local y = 168
     for idx, item in ipairs(game.shopInventory) do
         local canBuy = game.coins >= item.cost
+        local rarity = item.rarity or "common"
+        local duration = string.upper(item.duration or "run")
+        local rarityColor = SHOP_RARITY_COLORS[rarity] or { 140, 192, 220 }
+
+        ui.hit.shopCards[idx] = { x = cardX, y = y, w = cardW, h = 82 }
+
         love.graphics.setColor(27, 35, 52)
-        love.graphics.rectangle("fill", 52, y, 1176, 82, 8, 8)
+        love.graphics.rectangle("fill", cardX, y, cardW, 82, 8, 8)
         if canBuy then
-            love.graphics.setColor(123, 206, 136)
+            love.graphics.setColor(rarityColor[1], rarityColor[2], rarityColor[3])
         else
             love.graphics.setColor(181, 95, 96)
         end
-        love.graphics.rectangle("line", 52, y, 1176, 82, 8, 8)
+        love.graphics.rectangle("line", cardX, y, cardW, 82, 8, 8)
 
         love.graphics.setFont(fonts.ui)
         love.graphics.setColor(236, 242, 255)
         love.graphics.print(string.format("%d) %s  [%d]", idx, item.title, item.cost), 68, y + 12)
         love.graphics.setFont(fonts.small)
+        love.graphics.setColor(rarityColor[1], rarityColor[2], rarityColor[3], canBuy and 1 or 0.6)
+        love.graphics.print(string.format("[%s / %s]", string.upper(rarity), duration), cardX + cardW - 240, y + 16)
+        love.graphics.setFont(fonts.small)
         love.graphics.setColor(186, 199, 221)
-        love.graphics.printf(item.desc, 68, y + 42, 1140)
+        love.graphics.printf(item.desc, 68, y + 42, cardW - 36)
         y = y + 94
     end
 end
 
 local function drawEndScreen(title, subtitle)
+    local screenW = love.graphics.getWidth()
     love.graphics.setColor(12, 16, 24, 0.95)
-    love.graphics.rectangle("fill", 0, 0, love.graphics.getWidth(), love.graphics.getHeight())
+    love.graphics.rectangle("fill", 0, 0, screenW, love.graphics.getHeight())
 
     love.graphics.setColor(210, 226, 255)
     love.graphics.setFont(fonts.big)
-    love.graphics.printf(title, 0, 220, love.graphics.getWidth(), "center")
+    love.graphics.printf(title, 0, 220, screenW, "center")
     love.graphics.setFont(fonts.ui)
-    love.graphics.printf(subtitle, 0, 290, love.graphics.getWidth(), "center")
-    love.graphics.printf(string.format("Total Score: %d | Coins: %d", game.totalScore + game.stageScore, game.coins), 0, 330, love.graphics.getWidth(), "center")
-    love.graphics.printf("Press R to restart", 0, 370, love.graphics.getWidth(), "center")
+    love.graphics.printf(subtitle, 0, 290, screenW, "center")
+    love.graphics.printf(string.format("Total Score: %d | Coins: %d", game.totalScore + game.stageScore, game.coins), 0, 330, screenW, "center")
+    love.graphics.printf("Press R to restart", 0, 366, screenW, "center")
+
+    local buttonW = 260
+    local buttonH = 46
+    local buttonX = math.floor((screenW - buttonW) * 0.5)
+    local buttonY = 406
+    setHitbox("endRestart", buttonX, buttonY, buttonW, buttonH)
+
+    love.graphics.setColor(42, 58, 84, 0.97)
+    love.graphics.rectangle("fill", buttonX, buttonY, buttonW, buttonH, 10, 10)
+    love.graphics.setColor(142, 176, 228, 0.94)
+    love.graphics.rectangle("line", buttonX, buttonY, buttonW, buttonH, 10, 10)
+    love.graphics.setColor(228, 236, 252)
+    love.graphics.setFont(fonts.small)
+    love.graphics.printf("Restart Run", buttonX, buttonY + 14, buttonW, "center")
 end
 
 local function drawStageClearOverlay()
@@ -1866,7 +3003,20 @@ local function drawStageClearOverlay()
     love.graphics.setFont(fonts.small)
     if data.canConfirm then
         love.graphics.setColor(255, 232, 164, pulse)
-        love.graphics.printf("Press Enter / Space or Left Click to open shop", panelX, panelY + 186, panelW, "center")
+        love.graphics.printf("Press Enter / Space or Left Click to open shop", panelX, panelY + 170, panelW, "center")
+
+        local buttonW = 260
+        local buttonH = 42
+        local buttonX = panelX + (panelW - buttonW) * 0.5
+        local buttonY = panelY + 194
+        setHitbox("stageConfirm", buttonX, buttonY, buttonW, buttonH)
+
+        love.graphics.setColor(66, 96, 72, 0.96)
+        love.graphics.rectangle("fill", buttonX, buttonY, buttonW, buttonH, 8, 8)
+        love.graphics.setColor(176, 238, 188, pulse)
+        love.graphics.rectangle("line", buttonX, buttonY, buttonW, buttonH, 8, 8)
+        love.graphics.setColor(236, 251, 241, 0.98)
+        love.graphics.printf("Open Shop", buttonX, buttonY + 12, buttonW, "center")
     else
         local remain = math.max(0, data.wait or 0)
         love.graphics.setColor(188, 205, 232, 0.95)
@@ -1899,26 +3049,106 @@ local function drawDefeatDelayOverlay()
     love.graphics.printf(game.defeatReason or "Run collapsed.", panelX + 16, panelY + 92, panelW - 32, "center")
 end
 
+local function drawGameScene()
+    resetUIHitboxes()
+
+    if game.mode == "shop" then
+        drawShop()
+        drawFlashOverlay()
+        return
+    end
+
+    local shakeX = (game.shake and game.shake.x) or 0
+    local shakeY = (game.shake and game.shake.y) or 0
+    love.graphics.push()
+    love.graphics.translate(shakeX, shakeY)
+    drawTopHud()
+    drawBoard()
+    drawRelicPanel()
+    drawComboFx()
+    drawParticles()
+    drawFloatingTexts()
+    drawToasts()
+
+    if game.mode == "stage_clear" then
+        drawStageClearOverlay()
+    elseif game.mode == "defeat_delay" then
+        drawDefeatDelayOverlay()
+    elseif game.mode == "gameover" then
+        drawEndScreen("RUN FAILED", game.defeatReason or "A trap or action limit ended this run.")
+    elseif game.mode == "victory" then
+        drawEndScreen("RUN SUCCESS", "All stage targets cleared.")
+    end
+    love.graphics.pop()
+    drawFlashOverlay()
+end
+
 function love.load()
     patchLoveColorCompatibility()
-    love.window.setMode(1280, 800, { resizable = false, vsync = true })
+    love.graphics.setDefaultFilter("nearest", "nearest")
+    love.window.setMode(0, 0, { fullscreen = true, fullscreentype = "desktop", resizable = true, vsync = true })
     love.graphics.setBackgroundColor(8, 10, 16)
     initAudio()
-    fonts.big = love.graphics.newFont(42)
-    fonts.title = love.graphics.newFont(28)
-    fonts.ui = love.graphics.newFont(20)
-    fonts.small = love.graphics.newFont(16)
-    fonts.tiny = love.graphics.newFont(12)
-    fonts.comboHuge = love.graphics.newFont(74)
-    fonts.comboLabel = love.graphics.newFont(26)
+    fonts.big = loadUIFont(42, true)
+    fonts.title = loadUIFont(28, true)
+    fonts.ui = loadUIFont(20, false)
+    fonts.small = loadUIFont(16, false)
+    fonts.tiny = loadUIFont(12, false)
+    fonts.comboHuge = loadUIFont(74, true)
+    fonts.comboLabel = loadUIFont(26, true)
+    initRenderTargets()
     startRun()
     refreshShopInventory()
 end
 
+function love.resize()
+    initRenderTargets()
+    if game.board then
+        updateBoardLayout()
+    end
+end
+
 function love.mousepressed(x, y, button)
+    local vx, vy = screenToVirtual(x, y)
+    if not vx then
+        return
+    end
+
     if game.mode == "stage_clear" then
         if button == 1 then
-            confirmStageClear()
+            local data = game.stageClearData or {}
+            if data.canConfirm and (pointInRect(vx, vy, ui.hit.stageConfirm) or not ui.hit.stageConfirm) then
+                confirmStageClear()
+            end
+        end
+        return
+    end
+
+    if game.mode == "shop" then
+        if button ~= 1 then
+            return
+        end
+        if pointInRect(vx, vy, ui.hit.shopReroll) then
+            rerollShop()
+            return
+        end
+        if pointInRect(vx, vy, ui.hit.shopContinue) then
+            continueAfterShop()
+            return
+        end
+        for idx, rect in ipairs(ui.hit.shopCards or {}) do
+            if pointInRect(vx, vy, rect) then
+                buyShopItem(idx)
+                return
+            end
+        end
+        return
+    end
+
+    if game.mode == "gameover" or game.mode == "victory" then
+        if button == 1 and pointInRect(vx, vy, ui.hit.endRestart) then
+            startRun()
+            refreshShopInventory()
         end
         return
     end
@@ -1926,19 +3156,69 @@ function love.mousepressed(x, y, button)
     if game.mode ~= "play" then
         return
     end
-    local cx, cy = boardCellAtScreen(x, y)
+
+    if button == 1 then
+        if pointInRect(vx, vy, ui.hit.toolReveal) then
+            game.mouseTool = "reveal"
+            addMessage("Mouse Tool: Reveal", { 188, 210, 240 })
+            playSfx("flag", 1.08, 0.55)
+            return
+        end
+        if pointInRect(vx, vy, ui.hit.toolFlag) then
+            game.mouseTool = "flag"
+            addMessage("Mouse Tool: Flag", { 188, 210, 240 })
+            playSfx("flag", 0.92, 0.55)
+            return
+        end
+        if pointInRect(vx, vy, ui.hit.mine) then
+            resolveMineAction()
+            return
+        end
+    end
+
+    local cx, cy = boardCellAtScreen(vx, vy)
     if not cx then
         return
     end
 
     if button == 1 then
-        revealAt(cx, cy)
+        if game.mouseTool == "flag" then
+            flagAt(cx, cy)
+        else
+            revealAt(cx, cy)
+        end
     elseif button == 2 then
         flagAt(cx, cy)
     end
 end
 
 function love.keypressed(key)
+    if key == "f9" then
+        if currentLang == "ko" then
+            currentLang = "en"
+            addMessage("Language: English", { 192, 214, 255 })
+        else
+            currentLang = "ko"
+            addMessage("Language: Korean", { 192, 214, 255 })
+        end
+        return
+    end
+
+    if key == "f10" then
+        render.useLowRes = not render.useLowRes
+        addMessage(render.useLowRes and "Low-res mode ON" or "Low-res mode OFF", { 192, 214, 255 })
+        return
+    end
+
+    if key == "f11" then
+        love.window.setFullscreen(not love.window.getFullscreen(), "desktop")
+        initRenderTargets()
+        if game.board then
+            updateBoardLayout()
+        end
+        return
+    end
+
     if key == "escape" then
         love.event.quit()
         return
@@ -2086,33 +3366,36 @@ function love.update(dt)
 end
 
 function love.draw()
-    if game.mode == "shop" then
-        drawShop()
-        drawFlashOverlay()
+    if not render.hiCanvas or not render.lowCanvas then
+        initRenderTargets()
+    end
+
+    if not render.useLowRes then
+        love.graphics.setCanvas()
+        love.graphics.clear(8 / 255, 10 / 255, 16 / 255, 1)
+        drawGameScene()
         return
     end
 
-    local shakeX = (game.shake and game.shake.x) or 0
-    local shakeY = (game.shake and game.shake.y) or 0
-    love.graphics.push()
-    love.graphics.translate(shakeX, shakeY)
-    drawTopHud()
-    drawBoard()
-    drawRelicPanel()
-    drawComboFx()
-    drawParticles()
-    drawFloatingTexts()
-    drawToasts()
+    love.graphics.setCanvas(render.hiCanvas)
+    love.graphics.clear(8 / 255, 10 / 255, 16 / 255, 1)
+    drawGameScene()
 
-    if game.mode == "stage_clear" then
-        drawStageClearOverlay()
-    elseif game.mode == "defeat_delay" then
-        drawDefeatDelayOverlay()
-    elseif game.mode == "gameover" then
-        drawEndScreen("RUN FAILED", game.defeatReason or "A trap or action limit ended this run.")
-    elseif game.mode == "victory" then
-        drawEndScreen("RUN SUCCESS", "All stage targets cleared.")
-    end
-    love.graphics.pop()
-    drawFlashOverlay()
+    love.graphics.setCanvas(render.lowCanvas)
+    love.graphics.clear(0, 0, 0, 1)
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(
+        render.hiCanvas,
+        0,
+        0,
+        0,
+        render.lowW / render.virtualW,
+        render.lowH / render.virtualH
+    )
+
+    love.graphics.setCanvas()
+    love.graphics.setColor(0, 0, 0, 1)
+    love.graphics.rectangle("fill", 0, 0, love.graphics.getWidth(), love.graphics.getHeight())
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(render.lowCanvas, render.offX, render.offY, 0, render.presentScaleX, render.presentScaleY)
 end

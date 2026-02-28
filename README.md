@@ -1,10 +1,10 @@
-# Gamble Mine (Prototype)
+﻿# Gamble Mine (Prototype)
 
 Minesweeper-style exploration + gambling mining roguelike prototype based on the provided design PDF.
 
 ## Run
 
-Use LÖVE 11.x:
+Use LOVE 11.x:
 
 ```bash
 love c:\HiFive\gamble_mine
@@ -19,6 +19,9 @@ love c:\HiFive\gamble_mine
 - Number keys (`1`..`9`) in shop: buy item
 - `Enter` in shop: continue to next stage
 - `R` on game over / victory: restart run
+- `F9`: toggle language (Korean / English)
+- `F10`: toggle low-res mode
+- `F11`: toggle fullscreen desktop mode
 - `Esc`: quit
 
 ## Implemented Systems
@@ -44,6 +47,15 @@ base gem value * combo multiplier * risk multiplier * relic multiplier * market 
   - Relics (permanent run buffs)
   - Deck tuning options (changes gem/trap distribution)
   - Fortune/contract cards (next-stage temporary effects)
+  - Ghost contracts 10 types (high-risk, high-reward stage modifiers)
+  - Rarity/weight-based offers with duplicate limits
+- Blind + boss passive layer per stage
+  - Stage blind rule mutation (market chaos / no safety / high stakes / greed field)
+  - One boss passive per stage
+- Policy separation for item effects
+  - `run`: persistent for current run
+  - `stage`: applied to next stage only
+  - `instant`: immediate effect at purchase
 - Impact feedback + UX polish:
   - Screen shake and color flash on key events (trap, crit, chain, stage clear, fever)
   - Particle bursts and floating score text on reveal/mine events
@@ -52,6 +64,7 @@ base gem value * combo multiplier * risk multiplier * relic multiplier * market 
   - Procedural SFX (no external files): reveal, mine, crit, chain, trap, fever, shop, clear
   - Large combo pump overlay with break animation
   - Sequential mining resolution on `Space` (flagged cells process one-by-one with timing + effects)
+- Fullscreen desktop-first presentation with nearest-neighbor filtering and high-fidelity low-res scaling (about 90% internal resolution, default ON)
 
 ## Notes
 

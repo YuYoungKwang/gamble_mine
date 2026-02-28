@@ -3,6 +3,8 @@ function love.conf(t)
     t.window.title = "Gamble Mine"
     t.window.width = 1280
     t.window.height = 800
-    t.window.resizable = false
+    t.window.fullscreen = true
+    t.window.fullscreentype = "desktop"
+    t.window.resizable = true
     t.window.vsync = 1
 end
