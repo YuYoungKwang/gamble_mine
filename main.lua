@@ -39,11 +39,23 @@ local GEM_META = {
 
 local GEM_ORDER = { "ruby", "sapphire", "emerald", "diamond" }
 
+local RELIC_VISUALS = {
+    relic_combo = { name = "Combo Metronome", color = { 245, 194, 120 }, glyph = "combo" },
+    relic_diamond = { name = "Diamond Drill", color = { 224, 234, 255 }, glyph = "diamond" },
+    relic_emerald = { name = "Emerald Wire", color = { 126, 224, 168 }, glyph = "emerald" },
+    relic_global = { name = "Lucky Contract", color = { 184, 156, 255 }, glyph = "contract" },
+    relic_market = { name = "Market Radar", color = { 147, 205, 255 }, glyph = "radar" },
+    relic_penalty = { name = "Soft Gloves", color = { 255, 196, 150 }, glyph = "glove" },
+    relic_ruby = { name = "Ruby Compass", color = { 236, 120, 132 }, glyph = "compass" },
+    relic_sapphire = { name = "Sapphire Ledger", color = { 136, 184, 255 }, glyph = "ledger" },
+    relic_trapshield = { name = "Safety Helmet", color = { 255, 226, 142 }, glyph = "helmet" }
+}
+
 local STAGE_CONFIGS = {
-    [1] = { width = 9, height = 9, target = 2400, reveals = 36, mines = 8 },
-    [2] = { width = 11, height = 11, target = 7000, reveals = 46, mines = 10 },
-    [3] = { width = 12, height = 12, target = 14500, reveals = 52, mines = 11 },
-    [4] = { width = 14, height = 14, target = 29000, reveals = 62, mines = 12 }
+    [1] = { width = 8, height = 8, target = 1900, reveals = 30, mines = 8 },
+    [2] = { width = 9, height = 9, target = 5600, reveals = 38, mines = 9 },
+    [3] = { width = 10, height = 10, target = 11200, reveals = 44, mines = 10 },
+    [4] = { width = 11, height = 11, target = 21000, reveals = 50, mines = 11 }
 }
 
 local BASE_DECK = {
@@ -453,9 +465,9 @@ local function rollMarket(stage)
 end
 
 local function updateBoardLayout()
-    local areaX, areaY, areaW, areaH = 34, 200, 1212, 566
+    local areaX, areaY, areaW, areaH = 46, 206, 980, 548
     local cell = math.floor(math.min(areaW / game.board.width, areaH / game.board.height))
-    cell = clamp(cell, 18, 60)
+    cell = clamp(cell, 18, 50)
     local boardW = cell * game.board.width
     local boardH = cell * game.board.height
     ui.board.x = areaX + math.floor((areaW - boardW) / 2)
@@ -497,7 +509,7 @@ local function beginStage(stage)
     updateBoardLayout()
 
     addMessage(string.format("Stage %d start - Target %d", game.stage, game.targetScore), { 179, 208, 255 })
-    addMessage("Hint # now means adjacent gem count (not trap count).", { 194, 224, 255 })
+    addMessage("Hint: left number is adjacent gems, right number is adjacent traps.", { 194, 224, 255 })
     triggerFlash(126, 178, 255, 0.08, 3.6)
     playSfx("reveal_big", 1.08, 0.9)
 end
@@ -521,6 +533,7 @@ local function startRun()
     game.shopInventory = {}
     game.shopRerollCount = 0
     game.shopRerollCost = 30
+    game.relicInventory = {}
     game.nextStage = 2
     game.trapShieldLeft = 0
     game.mineSequence = nil
@@ -864,6 +877,9 @@ local function buyShopItem(index)
     end
     game.coins = game.coins - item.cost
     item.apply()
+    if type(item.id) == "string" and string.sub(item.id, 1, 6) == "relic_" then
+        game.relicInventory[item.id] = (game.relicInventory[item.id] or 0) + 1
+    end
     addMessage("Bought: " .. item.title, { 170, 236, 171 })
     playSfx("shop_buy", 1 + love.math.random() * 0.06)
     table.remove(game.shopInventory, index)
@@ -1283,6 +1299,16 @@ local function drawGemIcon(kind, x, y, size, alpha)
     end
 end
 
+local function drawTrapIcon(x, y, size, alpha)
+    local a = alpha or 1
+    local radius = size * 0.26
+    love.graphics.setColor(243, 102, 98, a)
+    love.graphics.circle("fill", x, y, radius)
+    love.graphics.setColor(45, 18, 18, a)
+    love.graphics.line(x - radius * 0.58, y - radius * 0.58, x + radius * 0.58, y + radius * 0.58)
+    love.graphics.line(x + radius * 0.58, y - radius * 0.58, x - radius * 0.58, y + radius * 0.58)
+end
+
 local function dominantGemHint(cellData)
     if not cellData.gemCounts then
         return nil, 0
@@ -1297,6 +1323,161 @@ local function dominantGemHint(cellData)
         end
     end
     return bestKind, bestCount
+end
+
+local function drawRelicGlyph(id, x, y, size)
+    local visual = RELIC_VISUALS[id] or { color = { 170, 186, 210 }, glyph = "unknown" }
+    local c = visual.color
+    local cx = x + size * 0.5
+    local cy = y + size * 0.5
+
+    love.graphics.setColor(20, 26, 38, 0.95)
+    love.graphics.rectangle("fill", x, y, size, size, 8, 8)
+    love.graphics.setColor(c[1], c[2], c[3], 0.95)
+    love.graphics.rectangle("line", x, y, size, size, 8, 8)
+
+    if visual.glyph == "compass" then
+        love.graphics.setColor(c[1], c[2], c[3], 0.95)
+        love.graphics.circle("line", cx, cy, size * 0.26)
+        love.graphics.line(cx, cy - size * 0.22, cx, cy + size * 0.22)
+        love.graphics.line(cx - size * 0.22, cy, cx + size * 0.22, cy)
+    elseif visual.glyph == "ledger" then
+        love.graphics.setColor(c[1], c[2], c[3], 0.95)
+        love.graphics.rectangle("line", x + size * 0.24, y + size * 0.18, size * 0.52, size * 0.64, 4, 4)
+        love.graphics.line(x + size * 0.31, y + size * 0.34, x + size * 0.69, y + size * 0.34)
+        love.graphics.line(x + size * 0.31, y + size * 0.49, x + size * 0.69, y + size * 0.49)
+        love.graphics.line(x + size * 0.31, y + size * 0.64, x + size * 0.62, y + size * 0.64)
+    elseif visual.glyph == "emerald" then
+        love.graphics.setColor(c[1], c[2], c[3], 0.95)
+        love.graphics.polygon(
+            "line",
+            cx - size * 0.26,
+            cy,
+            cx - size * 0.10,
+            cy - size * 0.24,
+            cx + size * 0.10,
+            cy - size * 0.24,
+            cx + size * 0.26,
+            cy,
+            cx + size * 0.10,
+            cy + size * 0.24,
+            cx - size * 0.10,
+            cy + size * 0.24
+        )
+    elseif visual.glyph == "diamond" then
+        love.graphics.setColor(c[1], c[2], c[3], 0.95)
+        love.graphics.polygon("line", cx, cy - size * 0.30, cx + size * 0.26, cy, cx, cy + size * 0.30, cx - size * 0.26, cy)
+    elseif visual.glyph == "combo" then
+        love.graphics.setColor(c[1], c[2], c[3], 0.95)
+        love.graphics.polygon("line", cx - size * 0.25, cy + size * 0.20, cx + size * 0.25, cy + size * 0.20, cx, cy - size * 0.28)
+        love.graphics.line(cx, cy - size * 0.28, cx, cy + size * 0.02)
+        love.graphics.circle("line", cx + size * 0.11, cy + size * 0.05, size * 0.08)
+    elseif visual.glyph == "contract" then
+        love.graphics.setColor(c[1], c[2], c[3], 0.95)
+        love.graphics.rectangle("line", x + size * 0.24, y + size * 0.14, size * 0.52, size * 0.72, 3, 3)
+        love.graphics.line(x + size * 0.58, y + size * 0.14, x + size * 0.76, y + size * 0.32)
+        love.graphics.line(x + size * 0.58, y + size * 0.14, x + size * 0.58, y + size * 0.32)
+        love.graphics.line(x + size * 0.58, y + size * 0.32, x + size * 0.76, y + size * 0.32)
+    elseif visual.glyph == "helmet" then
+        love.graphics.setColor(c[1], c[2], c[3], 0.95)
+        love.graphics.arc("line", "open", cx, cy + size * 0.02, size * 0.28, math.pi, math.pi * 2)
+        love.graphics.line(cx - size * 0.32, cy + size * 0.02, cx + size * 0.32, cy + size * 0.02)
+        love.graphics.line(cx - size * 0.12, cy + size * 0.02, cx - size * 0.12, cy - size * 0.18)
+    elseif visual.glyph == "glove" then
+        love.graphics.setColor(c[1], c[2], c[3], 0.95)
+        love.graphics.circle("line", cx - size * 0.08, cy, size * 0.16)
+        love.graphics.circle("line", cx + size * 0.16, cy + size * 0.06, size * 0.13)
+    elseif visual.glyph == "radar" then
+        love.graphics.setColor(c[1], c[2], c[3], 0.95)
+        love.graphics.circle("line", cx, cy, size * 0.28)
+        love.graphics.circle("line", cx, cy, size * 0.16)
+        love.graphics.line(cx, cy, cx + size * 0.21, cy - size * 0.15)
+    else
+        love.graphics.setFont(fonts.tiny or fonts.small)
+        love.graphics.setColor(c[1], c[2], c[3], 0.95)
+        love.graphics.printf("R", x, y + size * 0.32, size, "center")
+    end
+end
+
+local function collectOwnedRelics()
+    local list = {}
+    for id, count in pairs(game.relicInventory or {}) do
+        if count and count > 0 then
+            local visual = RELIC_VISUALS[id] or { name = id, color = { 170, 186, 210 }, glyph = "unknown" }
+            list[#list + 1] = {
+                id = id,
+                count = count,
+                visual = visual
+            }
+        end
+    end
+    table.sort(list, function(a, b)
+        return (a.visual.name or a.id) < (b.visual.name or b.id)
+    end)
+    return list
+end
+
+local function drawRelicPanel()
+    if not game.board then
+        return
+    end
+
+    local panelX = ui.board.x + ui.board.w + 18
+    local panelY = ui.board.y
+    local panelW = love.graphics.getWidth() - panelX - 20
+    local panelH = ui.board.h
+    if panelW < 220 then
+        return
+    end
+
+    local owned = collectOwnedRelics()
+
+    love.graphics.setColor(16, 20, 30, 0.95)
+    love.graphics.rectangle("fill", panelX, panelY, panelW, panelH, 10, 10)
+    love.graphics.setColor(118, 136, 168, 0.9)
+    love.graphics.rectangle("line", panelX, panelY, panelW, panelH, 10, 10)
+
+    love.graphics.setColor(225, 235, 252)
+    love.graphics.setFont(fonts.small)
+    love.graphics.print("OWNED RELICS", panelX + 12, panelY + 10)
+
+    if #owned == 0 then
+        love.graphics.setColor(154, 170, 197)
+        love.graphics.setFont(fonts.small)
+        love.graphics.printf("No relics yet.\nBuy relic items in shop.", panelX + 12, panelY + 52, panelW - 24, "left")
+        return
+    end
+
+    local slotY = panelY + 44
+    local slotH = 56
+    local drawn = 0
+    local maxSlots = math.max(1, math.floor((panelH - 54) / (slotH + 8)))
+    for i = 1, math.min(#owned, maxSlots) do
+        local item = owned[i]
+        local c = item.visual.color
+        local y = slotY + (i - 1) * (slotH + 8)
+
+        love.graphics.setColor(25, 31, 45, 0.95)
+        love.graphics.rectangle("fill", panelX + 10, y, panelW - 20, slotH, 8, 8)
+        love.graphics.setColor(c[1], c[2], c[3], 0.8)
+        love.graphics.rectangle("line", panelX + 10, y, panelW - 20, slotH, 8, 8)
+
+        drawRelicGlyph(item.id, panelX + 16, y + 6, slotH - 12)
+
+        love.graphics.setColor(228, 236, 252)
+        love.graphics.setFont(fonts.small)
+        love.graphics.print(item.visual.name or item.id, panelX + 78, y + 10)
+        love.graphics.setColor(255, 226, 150)
+        love.graphics.print("x" .. tostring(item.count), panelX + panelW - 52, y + 10)
+
+        drawn = drawn + 1
+    end
+
+    if #owned > drawn then
+        love.graphics.setColor(166, 182, 210)
+        love.graphics.setFont(fonts.small)
+        love.graphics.print("+" .. tostring(#owned - drawn) .. " more", panelX + 12, panelY + panelH - 28)
+    end
 end
 
 local function drawBoard()
@@ -1357,18 +1538,32 @@ local function drawBoard()
                 end
 
                 if cellData.state == "revealed" and cellData.kind == "empty" then
-                    if (cellData.gemAdj or 0) > 0 then
-                        love.graphics.setColor(245, 222, 122)
-                        love.graphics.setFont(fonts.small)
-                        love.graphics.print(tostring(cellData.gemAdj), px + 4, py + 2)
+                    local gemAdj = cellData.gemAdj or 0
+                    local trapAdj = cellData.trapAdj or 0
+                    local hintFont = cell >= 24 and fonts.small or fonts.tiny
+                    love.graphics.setFont(hintFont)
 
-                        local majorGem, majorCount = dominantGemHint(cellData)
-                        if majorGem and majorCount > 0 and cell >= 22 then
-                            drawGemIcon(majorGem, px + cell * 0.72, py + cell * 0.70, cell * 0.30, 0.95)
-                        end
-                    else
+                    local textY = py + math.max(1, cell * 0.08)
+                    love.graphics.setColor(245, 222, 122)
+                    love.graphics.print(tostring(gemAdj), px + math.max(3, cell * 0.12), textY)
+
+                    love.graphics.setColor(245, 136, 136)
+                    love.graphics.print(tostring(trapAdj), px + cell * 0.58, textY)
+
+                    love.graphics.setColor(120, 134, 160, 0.9)
+                    love.graphics.line(px + cell * 0.5, py + 3, px + cell * 0.5, py + cell - 4)
+
+                    local majorGem, majorCount = dominantGemHint(cellData)
+                    if majorGem and majorCount > 0 and cell >= 24 then
+                        drawGemIcon(majorGem, px + cell * 0.25, py + cell * 0.72, cell * 0.26, 0.96)
+                    end
+                    if trapAdj > 0 and cell >= 24 then
+                        drawTrapIcon(px + cell * 0.76, py + cell * 0.72, cell * 0.34, 0.96)
+                    end
+
+                    if gemAdj == 0 and trapAdj == 0 and cell < 24 then
                         love.graphics.setColor(129, 146, 172)
-                        love.graphics.circle("fill", px + cell * 0.5, py + cell * 0.5, math.max(1, cell * 0.08))
+                        love.graphics.circle("fill", px + cell * 0.5, py + cell * 0.72, math.max(1, cell * 0.08))
                     end
                 end
             end
@@ -1480,7 +1675,7 @@ local function drawTopHud()
     end
     love.graphics.print(deckPercentText(), marketX + 16, marketY + 88)
     love.graphics.setColor(162, 178, 205)
-    love.graphics.print("Hint # = adjacent gems", marketX + 16, marketY + 112)
+    love.graphics.print("Hint Left=adj gems | Right=adj traps", marketX + 16, marketY + 112)
     if game.mineSequence and game.mineSequence.active then
         love.graphics.print("Mining in sequence... wait for bam chain", marketX + 16, marketY + 134)
     else
@@ -1753,7 +1948,7 @@ function love.keypressed(key)
         if key == "space" then
             resolveMineAction()
         elseif key == "tab" then
-            addMessage("Tip: cell hint number shows nearby gems. Flag likely gem cells, then mine.", { 190, 201, 223 })
+            addMessage("Tip: left hint=near gems, right hint=near traps. Flag likely gems, then mine.", { 190, 201, 223 })
         end
         return
     end
@@ -1903,6 +2098,7 @@ function love.draw()
     love.graphics.translate(shakeX, shakeY)
     drawTopHud()
     drawBoard()
+    drawRelicPanel()
     drawComboFx()
     drawParticles()
     drawFloatingTexts()
