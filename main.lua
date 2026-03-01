@@ -25,29 +25,29 @@ local render = {
 
 local GEM_META = {
     ruby = {
-        base = 120,
-        color = { 228, 89, 96 },
+        base = 45,
+        color = { 176, 184, 196 },
         volatility = 0.45,
         min = 0.55,
         max = 2.50
     },
     sapphire = {
-        base = 100,
-        color = { 105, 165, 244 },
+        base = 80,
+        color = { 201, 132, 84 },
         volatility = 0.20,
         min = 0.80,
         max = 1.55
     },
     emerald = {
-        base = 115,
-        color = { 80, 201, 136 },
+        base = 130,
+        color = { 210, 220, 236 },
         volatility = 0.33,
         min = 0.70,
         max = 2.05
     },
     diamond = {
         base = 190,
-        color = { 232, 239, 255 },
+        color = { 250, 220, 126 },
         volatility = 0.50,
         min = 0.55,
         max = 2.90
@@ -69,19 +69,16 @@ local RELIC_VISUALS = {
 }
 
 local STAGE_CONFIGS = {
-    [1] = { width = 8, height = 8, target = 1900, reveals = 30, mines = 8 },
-    [2] = { width = 9, height = 9, target = 5600, reveals = 38, mines = 9 },
-    [3] = { width = 10, height = 10, target = 11200, reveals = 44, mines = 10 },
-    [4] = { width = 11, height = 11, target = 21000, reveals = 50, mines = 11 }
+    [1] = { width = 6, height = 6, target = 0, reveals = 5, mines = 1 }
 }
 
 local BASE_DECK = {
-    trap = 0.24,
-    empty = 0.46,
-    ruby = 0.13,
-    sapphire = 0.09,
-    emerald = 0.06,
-    diamond = 0.02
+    trap = 0.00,
+    empty = 0.84,
+    ruby = 0.16,
+    sapphire = 0.00,
+    emerald = 0.00,
+    diamond = 0.00
 }
 
 local FEVER_DEFAULT = {
@@ -91,6 +88,7 @@ local FEVER_DEFAULT = {
 }
 
 local currentLang = "ko"
+local tutorialSeenEver = false
 
 local I18N = {
     ko = {
@@ -105,10 +103,10 @@ local I18N = {
 }
 
 local GEM_KO = {
-    ruby = "루비",
-    sapphire = "사파이어",
-    emerald = "에메랄드",
-    diamond = "다이아몬드"
+    ruby = "철",
+    sapphire = "구리",
+    emerald = "은",
+    diamond = "금"
 }
 
 local RAW_KO = {
@@ -127,6 +125,7 @@ local RAW_KO = {
     ["SHOP / DECK REFINERY"] = "상점 / 덱 정제소",
     ["Press number key to buy. Enter to continue."] = "숫자키로 구매, Enter로 진행",
     ["Hint Left=adj gems | Right=adj traps"] = "힌트 왼쪽=인접 보석 | 오른쪽=인접 폭탄",
+    ["Hint number = adjacent gems"] = "힌트 숫자 = 인접 보석 수",
     ["Mining in sequence... wait for bam chain"] = "순차 채굴 중... 잠시 기다리세요",
     ["LMB Reveal | RMB Flag | Space Mine"] = "좌클릭 공개 | 우클릭 깃발 | 스페이스 채굴",
     ["Mouse: buttons + click board | Keyboard: Space/R/Enter"] = "마우스: 버튼+보드 클릭 | 키보드: Space/R/Enter",
@@ -145,13 +144,25 @@ local RAW_KO = {
     ["Press Enter / Space or Left Click to open shop"] = "Enter/Space/좌클릭으로 상점 이동",
     ["Open Shop"] = "상점으로 이동",
     ["Click card to buy. R reroll / Enter continue."] = "카드 클릭 구매 | R 리롤 | Enter 진행",
+    ["HOW TO PLAY"] = "게임 방법",
+    ["1) Reveal empty tiles to get gem hints."] = "1) 빈칸을 열어 보석 힌트 숫자를 확인하세요.",
+    ["2) Flag tiles that look like gems."] = "2) 보석일 것 같은 칸에 깃발을 꽂으세요.",
+    ["3) Press Mine to open flagged tiles in order."] = "3) 채굴 버튼을 눌러 깃발 칸을 순서대로 엽니다.",
+    ["4) Empty mines reduce score."] = "4) 빈칸을 채굴하면 점수가 감소합니다.",
+    ["5) Reach target score before actions run out."] = "5) 행동 횟수 소진 전에 목표 점수를 달성하세요.",
+    ["5) Survive all 24 turns by reaching each turn target within 15s."] = "5) 매 턴 15초 안에 목표 점수를 달성하며 총 24턴을 버티세요.",
+    ["Start Game"] = "게임 시작",
+    ["Skip Tutorial"] = "튜토리얼 건너뛰기",
+    ["Enter/Space: Start | S: Skip"] = "Enter/Space: 시작 | S: 건너뛰기",
     ["RUN FAILED"] = "런 실패",
     ["RUN SUCCESS"] = "런 성공",
     ["All stage targets cleared."] = "모든 스테이지 목표를 달성했습니다.",
     ["A trap or action limit ended this run."] = "함정 또는 행동 제한으로 런이 종료되었습니다.",
+    ["Time over. Run failed."] = "시간 초과. 런이 종료되었습니다.",
     ["Run collapsed."] = "런이 붕괴했습니다.",
     ["FEVER ended."] = "피버 종료.",
     ["Hint: left number is adjacent gems, right number is adjacent traps."] = "힌트: 왼쪽 숫자는 인접 보석 수, 오른쪽 숫자는 인접 폭탄 수입니다.",
+    ["Hint: number means adjacent gems."] = "힌트: 숫자는 인접 보석 수입니다.",
     ["ALL IN collapsed. Total score reset to 0."] = "올인 실패. 총 점수가 0으로 초기화되었습니다.",
     ["Not enough coins."] = "코인이 부족합니다.",
     ["Not enough coins to reroll."] = "리롤할 코인이 부족합니다.",
@@ -169,6 +180,7 @@ local RAW_KO = {
     ["Mouse Tool: Reveal"] = "마우스 도구: 공개",
     ["Mouse Tool: Flag"] = "마우스 도구: 깃발",
     ["Tip: left hint=near gems, right hint=near traps. Flag likely gems, then mine."] = "팁: 왼쪽 힌트=인접 보석, 오른쪽 힌트=인접 폭탄. 보석 후보에 깃발을 찍고 채굴하세요.",
+    ["Tip: number = adjacent gems. Flag likely gems, then mine."] = "팁: 숫자 = 인접 보석 수. 보석 후보에 깃발을 찍고 채굴하세요.",
     ["No mining attempts left before target score."] = "목표 점수 전에 채굴 횟수를 모두 소진했습니다.",
     ["Trap mined. Run collapsed."] = "함정을 채굴했습니다. 런이 붕괴했습니다.",
     ["FEVER ON! Next %d gems x%.1f"] = "피버 발동! 다음 %d개 보석 x%.1f",
@@ -177,6 +189,7 @@ local RAW_KO = {
     ["Market volatility x2."] = "시장 변동성 x2",
     ["No Safety"] = "안전 장치 없음",
     ["No trap shield this stage."] = "이번 스테이지에서는 실드가 없습니다.",
+    ["No bonus reveals this stage."] = "이번 스테이지에서는 추가 리빌이 없습니다.",
     ["High Stakes"] = "하이 스테이크스",
     ["Trap up. Higher risk cap."] = "함정 증가. 리스크 상한 증가.",
     ["Greed Field"] = "탐욕 지대",
@@ -199,6 +212,9 @@ local RAW_KO = {
     ["Safety Helmet"] = "안전 헬멧",
     ["Soft Gloves"] = "부드러운 장갑",
     ["Market Radar"] = "시장 레이더",
+    ["Ore Permit: Copper Vein"] = "광물 허가증: 구리 광맥",
+    ["Ore Permit: Silver Vein"] = "광물 허가증: 은 광맥",
+    ["Ore Permit: Gold Vein"] = "광물 허가증: 금 광맥",
 
     ["Relic: Ruby Compass"] = "유물: 루비 나침반",
     ["Ruby score +35% permanently."] = "루비 점수 +35% (영구)",
@@ -214,10 +230,14 @@ local RAW_KO = {
     ["All score x1.12 permanently."] = "모든 점수 x1.12 (영구)",
     ["Relic: Safety Helmet"] = "유물: 안전 헬멧",
     ["Gain +1 trap shield every stage."] = "매 스테이지 함정 실드 +1",
+    ["Gain +1 reveal every stage."] = "매 스테이지 리빌 +1",
     ["Relic: Soft Gloves"] = "유물: 부드러운 장갑",
     ["Empty mining penalty -35%."] = "빈칸 채굴 페널티 -35%",
     ["Relic: Market Radar"] = "유물: 시장 레이더",
     ["Market multiplier +12% permanently."] = "시장 배율 +12% (영구)",
+    ["Add Copper +8%, Empty -8% permanently."] = "구리 +8%, 빈칸 -8% (영구)",
+    ["Add Silver +7%, Empty -7% permanently."] = "은 +7%, 빈칸 -7% (영구)",
+    ["Add Gold +5%, Empty -5% permanently."] = "금 +5%, 빈칸 -5% (영구)",
     ["Deck Tune: Safe Digging"] = "덱 조정: 안전 채굴",
     ["Trap -5%, Empty +2%, Sapphire +3%."] = "함정 -5%, 빈칸 +2%, 사파이어 +3%",
     ["Deck Tune: Ruby Focus"] = "덱 조정: 루비 집중",
@@ -230,6 +250,7 @@ local RAW_KO = {
     ["Random gem market +0.45 next stage."] = "다음 스테이지 무작위 보석 시장 +0.45",
     ["Fortune Card: Insurance"] = "운세 카드: 보험",
     ["Next stage trap shield +1."] = "다음 스테이지 함정 실드 +1",
+    ["Next stage reveals +1."] = "다음 스테이지 리빌 +1",
     ["Contract Card: Adrenaline"] = "계약 카드: 아드레날린",
     ["Next stage risk bonus +0.20."] = "다음 스테이지 리스크 보너스 +0.20",
     ["Contract Card: Double Up"] = "계약 카드: 더블 업",
@@ -283,6 +304,14 @@ local function localizeText(text)
 
     local out, n
     out, n = text:gsub("^Stage (%d+) start %- Target (%d+)$", "스테이지 %1 시작 - 목표 %2")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Turn (%d+) start %- Target (%d+) | ([%d%.]+)s$", "%1턴 시작 - 목표 %2 | %3초")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Turn (%d+) start %- ([%d%.]+)s$", "%1턴 시작 - %2초")
     if n > 0 then
         return out
     end
@@ -349,6 +378,10 @@ local function localizeText(text)
     if n > 0 then
         return out
     end
+    out, n = text:gsub("^Turn (%d+) / (%d+)$", "턴 %1 / %2")
+    if n > 0 then
+        return out
+    end
     out, n = text:gsub("^Coins: (%-?%d+)$", "코인: %1")
     if n > 0 then
         return out
@@ -361,6 +394,10 @@ local function localizeText(text)
     if n > 0 then
         return out
     end
+    out, n = text:gsub("^Score (%-?%d+)$", "점수 %1")
+    if n > 0 then
+        return out
+    end
     out, n = text:gsub("^Reveals (%d+)$", "탐색 %1")
     if n > 0 then
         return out
@@ -370,6 +407,10 @@ local function localizeText(text)
         return out
     end
     out, n = text:gsub("^Combo (%d+) %(max (%d+)%)$", "콤보 %1 (최대 %2)")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Flags (%d+)$", "깃발 %1")
     if n > 0 then
         return out
     end
@@ -390,6 +431,10 @@ local function localizeText(text)
         return out
     end
     out, n = text:gsub("^Fever (%d+)/(%d+)$", "피버 %1/%2")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Time ([%d%.]+)s$", "남은 시간 %1초")
     if n > 0 then
         return out
     end
@@ -429,7 +474,11 @@ local function localizeText(text)
     if n > 0 then
         return out
     end
-    out, n = text:gsub("^Deck Trap ([%d%.]+)%% | Empty ([%d%.]+)%% | R ([%d%.]+)%% S ([%d%.]+)%% E ([%d%.]+)%% D ([%d%.]+)%%$", "덱 함정 %1%% | 빈칸 %2%% | 루비 %3%% 사파이어 %4%% 에메랄드 %5%% 다이아 %6%%")
+    out, n = text:gsub("^Deck Trap ([%d%.]+)%% | Empty ([%d%.]+)%% | R ([%d%.]+)%% S ([%d%.]+)%% E ([%d%.]+)%% D ([%d%.]+)%%$", "덱 함정 %1%% | 빈칸 %2%% | 철 %3%% 구리 %4%% 은 %5%% 금 %6%%")
+    if n > 0 then
+        return out
+    end
+    out, n = text:gsub("^Deck Empty ([%d%.]+)%% | R ([%d%.]+)%% S ([%d%.]+)%% E ([%d%.]+)%% D ([%d%.]+)%%$", "덱 빈칸 %1%% | 철 %2%% 구리 %3%% 은 %4%% 금 %5%%")
     if n > 0 then
         return out
     end
@@ -441,7 +490,7 @@ local function localizeText(text)
     if n > 0 then
         return out
     end
-    out = out:gsub("^ruby$", "루비"):gsub("^sapphire$", "사파이어"):gsub("^emerald$", "에메랄드"):gsub("^diamond$", "다이아몬드")
+    out = out:gsub("^ruby$", "철"):gsub("^sapphire$", "구리"):gsub("^emerald$", "은"):gsub("^diamond$", "금")
     return out
 end
 
@@ -495,7 +544,7 @@ local BLIND_POOL = {
     {
         id = "no_safety",
         name = "No Safety",
-        desc = "No trap shield this stage.",
+        desc = "No bonus reveals this stage.",
         apply = function(stageFx)
             stageFx.forceNoSafety = true
         end
@@ -733,6 +782,8 @@ local function resetUIHitboxes()
     ui.hit.shopContinue = nil
     ui.hit.stageConfirm = nil
     ui.hit.endRestart = nil
+    ui.hit.tutorialStart = nil
+    ui.hit.tutorialSkip = nil
 end
 
 local function setHitbox(key, x, y, w, h)
@@ -746,11 +797,28 @@ end
 local function normalizeDeck(deck)
     local total = 0
     for _, key in ipairs({ "trap", "empty", "ruby", "sapphire", "emerald", "diamond" }) do
-        deck[key] = math.max(0.01, deck[key] or 0.01)
+        if key == "trap" then
+            deck[key] = 0
+        else
+            deck[key] = math.max(0, deck[key] or 0)
+        end
         total = total + deck[key]
     end
+    if total <= 0 then
+        deck.empty = 1
+        deck.ruby = 0
+        deck.sapphire = 0
+        deck.emerald = 0
+        deck.diamond = 0
+        deck.trap = 0
+        return
+    end
     for _, key in ipairs({ "trap", "empty", "ruby", "sapphire", "emerald", "diamond" }) do
-        deck[key] = deck[key] / total
+        if key == "trap" then
+            deck[key] = 0
+        else
+            deck[key] = deck[key] / total
+        end
     end
 end
 
@@ -1111,6 +1179,12 @@ local function getStageConfig(stage)
     return STAGE_CONFIGS[stage] or STAGE_CONFIGS[#STAGE_CONFIGS]
 end
 
+local function computeTurnTarget(stage)
+    local base = 90
+    local growth = 7
+    return base + (math.max(1, stage) - 1) * growth
+end
+
 local function pickBlindForStage()
     local available = {}
     game.usedBlinds = game.usedBlinds or {}
@@ -1137,6 +1211,7 @@ local function buildStageDeck(baseDeck, stageFx)
             out[key] = (out[key] or 0) + value
         end
     end
+    out.trap = 0
     normalizeDeck(out)
     return out
 end
@@ -1184,11 +1259,11 @@ local function beginStage(stage)
     game.activeStage = stageFx
     game.currentBlind = blind
     game.currentBossPassive = boss
-    if stageFx.forceNoSafety then
-        game.trapShieldLeft = 0
-    else
-        game.trapShieldLeft = (game.relicStats.trapShieldPerStage or 0) + (stageFx.extraTrapShield or 0)
+    local safetyBonus = 0
+    if not stageFx.forceNoSafety then
+        safetyBonus = (game.relicStats.trapShieldPerStage or 0) + (stageFx.extraTrapShield or 0)
     end
+    game.trapShieldLeft = 0
     game.lastComboReward = 0
     game.fever.charge = 0
     game.fever.activeHits = 0
@@ -1202,9 +1277,10 @@ local function beginStage(stage)
     resetComboFx()
 
     local cfg = getStageConfig(stage)
-    game.targetScore = cfg.target
-    game.revealsLeft = cfg.reveals
+    game.targetScore = computeTurnTarget(stage)
+    game.revealsLeft = cfg.reveals + safetyBonus
     game.minesLeft = cfg.mines
+    game.turnTimeLeft = game.turnTimeLimit or 15
     local stageDeck = buildStageDeck(game.deck, stageFx)
     game.stageDeck = stageDeck
     game.board = Board.new(cfg.width, cfg.height, stageDeck)
@@ -1212,14 +1288,14 @@ local function beginStage(stage)
     game.pendingStage = newPendingStageEffects()
     updateBoardLayout()
 
-    addMessage(string.format("Stage %d start - Target %d", game.stage, game.targetScore), { 179, 208, 255 })
+    addMessage(string.format("Turn %d start - Target %d | 15s", game.stage, game.targetScore), { 179, 208, 255 })
     if blind then
         addMessage(string.format("Blind: %s - %s", blind.name, blind.desc), { 236, 202, 144 })
     end
     if boss then
         addMessage(string.format("Boss Passive: %s - %s", boss.name, boss.desc), { 255, 166, 166 })
     end
-    addMessage("Hint: left number is adjacent gems, right number is adjacent traps.", { 194, 224, 255 })
+    addMessage("Hint: number means adjacent gems.", { 194, 224, 255 })
     triggerFlash(126, 178, 255, 0.08, 3.6)
     playSfx("reveal_big", 1.08, 0.9)
 end
@@ -1227,7 +1303,7 @@ end
 local function startRun()
     game.mode = "play"
     game.stage = 1
-    game.maxStage = 4
+    game.maxStage = 24
     game.targetScore = 0
     game.stageScore = 0
     game.totalScore = 0
@@ -1236,10 +1312,13 @@ local function startRun()
     game.maxCombo = 0
     game.revealsLeft = 0
     game.minesLeft = 0
+    game.turnTimeLimit = 15
+    game.turnTimeLeft = 15
     resetFeedbackState()
     game.market = {}
     game.deck = shallowCopy(BASE_DECK)
     game.stageDeck = nil
+    game.board = nil
     normalizeDeck(game.deck)
     game.shopInventory = {}
     game.shopRerollCount = 0
@@ -1279,14 +1358,22 @@ local function startRun()
         activeHits = 0
     }
     game.lastComboReward = 0
+    if tutorialSeenEver then
+        beginStage(1)
+    else
+        game.mode = "tutorial"
+    end
+end
+
+local function completeTutorialAndStart()
+    tutorialSeenEver = true
     beginStage(1)
 end
 
 local function deckPercentText()
     local deckRef = game.stageDeck or game.deck
     return string.format(
-        "Deck Trap %.0f%% | Empty %.0f%% | R %.0f%% S %.0f%% E %.0f%% D %.0f%%",
-        (deckRef.trap or 0) * 100,
+        "Deck Empty %.0f%% | R %.0f%% S %.0f%% E %.0f%% D %.0f%%",
         (deckRef.empty or 0) * 100,
         (deckRef.ruby or 0) * 100,
         (deckRef.sapphire or 0) * 100,
@@ -1446,7 +1533,7 @@ local function makeShopPool()
     push({
         id = "relic_trapshield",
         title = "Relic: Safety Helmet",
-        desc = "Gain +1 trap shield every stage.",
+        desc = "Gain +1 reveal every stage.",
         cost = 105,
         apply = function()
             game.relicStats.trapShieldPerStage = game.relicStats.trapShieldPerStage + 1
@@ -1470,6 +1557,66 @@ local function makeShopPool()
         cost = 108,
         apply = function()
             game.relicStats.marketBonus = game.relicStats.marketBonus + 0.12
+        end
+    })
+
+    push({
+        id = "ore_unlock_sapphire",
+        title = "Ore Permit: Copper Vein",
+        desc = "Add Copper +8%, Empty -8% permanently.",
+        cost = 48,
+        rarity = "common",
+        duration = "run",
+        weight = 2.6,
+        duplicateLimit = 1,
+        available = function()
+            return (game.deck.sapphire or 0) <= 0.0001
+        end,
+        apply = function()
+            applyDeckDelta({
+                sapphire = 0.08,
+                empty = -0.08
+            })
+        end
+    })
+
+    push({
+        id = "ore_unlock_emerald",
+        title = "Ore Permit: Silver Vein",
+        desc = "Add Silver +7%, Empty -7% permanently.",
+        cost = 74,
+        rarity = "uncommon",
+        duration = "run",
+        weight = 1.9,
+        duplicateLimit = 1,
+        available = function()
+            return (game.deck.sapphire or 0) > 0.0001 and (game.deck.emerald or 0) <= 0.0001
+        end,
+        apply = function()
+            applyDeckDelta({
+                emerald = 0.07,
+                empty = -0.07
+            })
+        end
+    })
+
+    push({
+        id = "ore_unlock_diamond",
+        title = "Ore Permit: Gold Vein",
+        desc = "Add Gold +5%, Empty -5% permanently.",
+        cost = 110,
+        rarity = "rare",
+        duration = "run",
+        weight = 1.25,
+        duplicateLimit = 1,
+        available = function()
+            return (game.deck.emerald or 0) > 0.0001 and (game.deck.diamond or 0) <= 0.0001
+        end,
+        apply = function()
+            applyDeckDelta({
+                diamond = 0.05,
+                empty = -0.05
+            })
         end
     })
 
@@ -1542,7 +1689,7 @@ local function makeShopPool()
     push({
         id = "card_insurance",
         title = "Fortune Card: Insurance",
-        desc = "Next stage trap shield +1.",
+        desc = "Next stage reveals +1.",
         cost = 66,
         apply = function()
             game.pendingStage.extraTrapShield = (game.pendingStage.extraTrapShield or 0) + 1
@@ -1790,11 +1937,11 @@ local function withShopMeta(item)
         elseif string.sub(id, 1, 5) == "deck_" then
             item.duplicateLimit = 3
         elseif string.sub(id, 1, 5) == "card_" then
-            item.duplicateLimit = 2
+            item.duplicateLimit = 1
         elseif string.sub(id, 1, 6) == "ghost_" then
             item.duplicateLimit = 1
         elseif string.sub(id, 1, 8) == "instant_" then
-            item.duplicateLimit = 4
+            item.duplicateLimit = 1
         else
             item.duplicateLimit = 2
         end
@@ -1822,17 +1969,86 @@ end
 local function refreshShopInventory()
     local rawPool = makeShopPool()
     local pool = {}
+    local stageNow = math.max(1, game.stage or 1)
+    local maxStage = math.max(stageNow, game.maxStage or 4)
+    local stageProgress = clamp((stageNow - 1) / math.max(1, maxStage - 1), 0, 1)
+
     for _, item in ipairs(rawPool) do
         item = withShopMeta(item)
-        local bought = (game.shopBuyHistory and game.shopBuyHistory[item.id]) or 0
-        if bought < (item.duplicateLimit or 99) then
-            pool[#pool + 1] = item
+        local canAppear = true
+        if type(item.available) == "function" then
+            canAppear = item.available()
+        end
+        if canAppear then
+            local bought = (game.shopBuyHistory and game.shopBuyHistory[item.id]) or 0
+            if bought < (item.duplicateLimit or 99) then
+                local w = item.weight or 1.0
+                if item.duration == "instant" then
+                    w = w * (0.20 + stageProgress * 0.25)
+                elseif item.duration == "stage" then
+                    w = w * (0.52 + stageProgress * 0.36)
+                else
+                    w = w * (1.15 + stageProgress * 0.25)
+                end
+
+                if item.rarity == "rare" then
+                    w = w * (0.40 + stageProgress * 0.90)
+                elseif item.rarity == "epic" then
+                    w = w * (0.08 + stageProgress * 1.25)
+                end
+
+                local id = item.id or ""
+                if string.sub(id, 1, 6) == "relic_" and (item.rarity == "rare" or item.rarity == "epic") then
+                    w = w * (0.45 + stageProgress * 1.10)
+                end
+
+                item.weight = math.max(0.01, w)
+                pool[#pool + 1] = item
+            end
         end
     end
+
     local picks = {}
     local count = math.min(6, #pool)
+    local oneShotLimit = 1 + math.floor(stageProgress * 1.5)
+    local oneShotPicked = 0
     for _ = 1, count do
-        local idx = pickWeightedIndex(pool)
+        local candidatePool = pool
+        if oneShotPicked >= oneShotLimit then
+            candidatePool = {}
+            for _, item in ipairs(pool) do
+                if item.duration == "run" then
+                    candidatePool[#candidatePool + 1] = item
+                end
+            end
+        end
+
+        local pickedItem = nil
+        local idx = nil
+        if #candidatePool > 0 then
+            if candidatePool == pool then
+                idx = pickWeightedIndex(pool)
+                pickedItem = pool[idx]
+            else
+                pickedItem = candidatePool[pickWeightedIndex(candidatePool)]
+                for i, item in ipairs(pool) do
+                    if item == pickedItem then
+                        idx = i
+                        break
+                    end
+                end
+            end
+        end
+
+        if not idx then
+            idx = pickWeightedIndex(pool)
+            pickedItem = pool[idx]
+        end
+
+        if pickedItem and (pickedItem.duration == "stage" or pickedItem.duration == "instant") then
+            oneShotPicked = oneShotPicked + 1
+        end
+
         picks[#picks + 1] = pool[idx]
         table.remove(pool, idx)
     end
@@ -2567,29 +2783,19 @@ local function drawBoard()
 
                 if cellData.state == "revealed" and cellData.kind == "empty" then
                     local gemAdj = cellData.gemAdj or 0
-                    local trapAdj = cellData.trapAdj or 0
                     local hintFont = cell >= 24 and fonts.small or fonts.tiny
                     love.graphics.setFont(hintFont)
 
-                    local textY = py + math.max(1, cell * 0.08)
+                    local textY = py + math.max(1, cell * 0.12)
                     love.graphics.setColor(245, 222, 122)
-                    love.graphics.print(tostring(gemAdj), px + math.max(3, cell * 0.12), textY)
-
-                    love.graphics.setColor(245, 136, 136)
-                    love.graphics.print(tostring(trapAdj), px + cell * 0.58, textY)
-
-                    love.graphics.setColor(120, 134, 160, 0.9)
-                    love.graphics.line(px + cell * 0.5, py + 3, px + cell * 0.5, py + cell - 4)
+                    love.graphics.printf(tostring(gemAdj), px, textY, cell - 1, "center")
 
                     local majorGem, majorCount = dominantGemHint(cellData)
                     if majorGem and majorCount > 0 and cell >= 24 then
-                        drawGemIcon(majorGem, px + cell * 0.25, py + cell * 0.72, cell * 0.26, 0.96)
-                    end
-                    if trapAdj > 0 and cell >= 24 then
-                        drawTrapIcon(px + cell * 0.76, py + cell * 0.72, cell * 0.34, 0.96)
+                        drawGemIcon(majorGem, px + cell * 0.5, py + cell * 0.72, cell * 0.28, 0.96)
                     end
 
-                    if gemAdj == 0 and trapAdj == 0 and cell < 24 then
+                    if gemAdj == 0 and cell < 24 then
                         love.graphics.setColor(129, 146, 172)
                         love.graphics.circle("fill", px + cell * 0.5, py + cell * 0.72, math.max(1, cell * 0.08))
                     end
@@ -2640,22 +2846,29 @@ local function drawTopHud()
     drawCard(actionX, actionY, actionW, cardH, "TACTICS", { 136, 176, 116 })
     drawCard(marketX, marketY, marketW, cardH, "MARKET", { 172, 145, 228 })
 
-    local scoreRatio = clamp(game.stageScore / math.max(1, game.targetScore), 0, 1)
+    local timerRatio = clamp((game.turnTimeLeft or 0) / math.max(0.001, game.turnTimeLimit or 15), 0, 1)
     love.graphics.setColor(208, 220, 248)
     love.graphics.setFont(fonts.title)
     love.graphics.print("GAMBLE MINE", scoreX + 12, scoreY + 28)
     love.graphics.setFont(fonts.ui)
-    love.graphics.print(string.format("Stage %d / %d", game.stage, game.maxStage), scoreX + 14, scoreY + 68)
+    love.graphics.print(string.format("Turn %d / %d", game.stage, game.maxStage), scoreX + 14, scoreY + 68)
     love.graphics.print(string.format("Coins %d", game.coins), scoreX + 14, scoreY + 96)
     love.graphics.print(string.format("Score %d / %d", game.stageScore, game.targetScore), scoreX + 14, scoreY + 124)
     local scoreBarW = math.max(120, math.floor(scoreW * 0.42))
     local scoreBarX = scoreX + scoreW - scoreBarW - 14
     love.graphics.setColor(36, 46, 64)
     love.graphics.rectangle("fill", scoreBarX, scoreY + 130, scoreBarW, 18, 5, 5)
-    love.graphics.setColor(124, 211, 156)
-    love.graphics.rectangle("fill", scoreBarX, scoreY + 130, scoreBarW * scoreRatio, 18, 5, 5)
+    if timerRatio > 0.33 then
+        love.graphics.setColor(124, 211, 156)
+    else
+        love.graphics.setColor(255, 136, 118)
+    end
+    love.graphics.rectangle("fill", scoreBarX, scoreY + 130, scoreBarW * timerRatio, 18, 5, 5)
     love.graphics.setColor(17, 20, 30)
     love.graphics.rectangle("line", scoreBarX, scoreY + 130, scoreBarW, 18, 5, 5)
+    love.graphics.setFont(fonts.small)
+    love.graphics.setColor(214, 226, 247)
+    love.graphics.print(string.format("Time %.1fs", game.turnTimeLeft or 0), scoreBarX, scoreY + 108)
 
     local risk = riskMultiplier()
     local riskRatio = clamp((risk - 1.0) / 1.6, 0, 1)
@@ -2665,10 +2878,14 @@ local function drawTopHud()
     end
     love.graphics.setFont(fonts.small)
     love.graphics.setColor(202, 214, 234)
+    local flaggedCount = 0
+    if game.board and game.board.getFlaggedCellsOrdered then
+        flaggedCount = #game.board:getFlaggedCellsOrdered()
+    end
     love.graphics.print(string.format("Reveals %d", game.revealsLeft), actionX + 12, actionY + 36)
     love.graphics.print(string.format("Mines %d", game.minesLeft), actionX + 12, actionY + 58)
     love.graphics.print(string.format("Combo %d (max %d)", game.combo, game.maxCombo), actionX + 12, actionY + 80)
-    love.graphics.print(string.format("Shield %d", game.trapShieldLeft), actionX + 12, actionY + 102)
+    love.graphics.print(string.format("Flags %d", flaggedCount), actionX + 12, actionY + 102)
     love.graphics.print(string.format("Global x%.2f", game.relicStats.globalScore), actionX + 12, actionY + 124)
 
     local barW = math.max(96, math.floor(actionW * 0.44))
@@ -2755,7 +2972,7 @@ local function drawTopHud()
     end
     love.graphics.print(deckPercentText(), marketX + 16, marketY + 88)
     love.graphics.setColor(162, 178, 205)
-    love.graphics.print("Hint Left=adj gems | Right=adj traps", marketX + 16, marketY + 112)
+    love.graphics.print("Hint number = adjacent gems", marketX + 16, marketY + 112)
     if game.mineSequence and game.mineSequence.active then
         love.graphics.print("Mining in sequence... wait for bam chain", marketX + 16, marketY + 132)
     else
@@ -2947,6 +3164,68 @@ local function drawShop()
     end
 end
 
+local function drawTutorial()
+    local screenW, screenH = love.graphics.getWidth(), love.graphics.getHeight()
+    local panelW, panelH = 880, 520
+    local panelX = (screenW - panelW) * 0.5
+    local panelY = (screenH - panelH) * 0.5
+
+    love.graphics.setColor(10, 14, 24, 0.98)
+    love.graphics.rectangle("fill", 0, 0, screenW, screenH)
+
+    love.graphics.setColor(20, 28, 42, 0.96)
+    love.graphics.rectangle("fill", panelX, panelY, panelW, panelH, 16, 16)
+    love.graphics.setColor(124, 164, 220, 0.94)
+    love.graphics.rectangle("line", panelX, panelY, panelW, panelH, 16, 16)
+
+    love.graphics.setFont(fonts.big)
+    love.graphics.setColor(220, 236, 255)
+    love.graphics.printf("HOW TO PLAY", panelX, panelY + 32, panelW, "center")
+
+    local lines = {
+        "1) Reveal empty tiles to get gem hints.",
+        "2) Flag tiles that look like gems.",
+        "3) Press Mine to open flagged tiles in order.",
+        "4) Empty mines reduce score.",
+        "5) Survive all 24 turns by reaching each turn target within 15s."
+    }
+
+    love.graphics.setFont(fonts.ui)
+    love.graphics.setColor(202, 220, 244)
+    local y = panelY + 126
+    for _, line in ipairs(lines) do
+        love.graphics.printf(line, panelX + 62, y, panelW - 124, "left")
+        y = y + 56
+    end
+
+    love.graphics.setFont(fonts.small)
+    love.graphics.setColor(176, 198, 230)
+    love.graphics.printf("Enter/Space: Start | S: Skip", panelX, panelY + panelH - 118, panelW, "center")
+
+    local startW, startH = 250, 48
+    local skipW, skipH = 250, 48
+    local startX = panelX + panelW * 0.5 - startW - 16
+    local skipX = panelX + panelW * 0.5 + 16
+    local buttonY = panelY + panelH - 74
+
+    setHitbox("tutorialStart", startX, buttonY, startW, startH)
+    setHitbox("tutorialSkip", skipX, buttonY, skipW, skipH)
+
+    love.graphics.setColor(52, 84, 62, 0.96)
+    love.graphics.rectangle("fill", startX, buttonY, startW, startH, 10, 10)
+    love.graphics.setColor(154, 226, 172, 0.94)
+    love.graphics.rectangle("line", startX, buttonY, startW, startH, 10, 10)
+    love.graphics.setColor(232, 248, 236)
+    love.graphics.printf("Start Game", startX, buttonY + 15, startW, "center")
+
+    love.graphics.setColor(52, 60, 82, 0.96)
+    love.graphics.rectangle("fill", skipX, buttonY, skipW, skipH, 10, 10)
+    love.graphics.setColor(156, 176, 228, 0.94)
+    love.graphics.rectangle("line", skipX, buttonY, skipW, skipH, 10, 10)
+    love.graphics.setColor(228, 236, 252)
+    love.graphics.printf("Skip Tutorial", skipX, buttonY + 15, skipW, "center")
+end
+
 local function drawEndScreen(title, subtitle)
     local screenW = love.graphics.getWidth()
     love.graphics.setColor(12, 16, 24, 0.95)
@@ -3052,6 +3331,12 @@ end
 local function drawGameScene()
     resetUIHitboxes()
 
+    if game.mode == "tutorial" then
+        drawTutorial()
+        drawFlashOverlay()
+        return
+    end
+
     if game.mode == "shop" then
         drawShop()
         drawFlashOverlay()
@@ -3111,6 +3396,20 @@ end
 function love.mousepressed(x, y, button)
     local vx, vy = screenToVirtual(x, y)
     if not vx then
+        return
+    end
+
+    if game.mode == "tutorial" then
+        if button == 1 then
+            if pointInRect(vx, vy, ui.hit.tutorialStart) then
+                completeTutorialAndStart()
+                return
+            end
+            if pointInRect(vx, vy, ui.hit.tutorialSkip) then
+                completeTutorialAndStart()
+                return
+            end
+        end
         return
     end
 
@@ -3224,11 +3523,23 @@ function love.keypressed(key)
         return
     end
 
+    if game.mode == "tutorial" then
+        if key == "return" or key == "kpenter" or key == "space" then
+            completeTutorialAndStart()
+            return
+        end
+        if key == "s" then
+            completeTutorialAndStart()
+            return
+        end
+        return
+    end
+
     if game.mode == "play" then
         if key == "space" then
             resolveMineAction()
         elseif key == "tab" then
-            addMessage("Tip: left hint=near gems, right hint=near traps. Flag likely gems, then mine.", { 190, 201, 223 })
+            addMessage("Tip: number = adjacent gems. Flag likely gems, then mine.", { 190, 201, 223 })
         end
         return
     end
@@ -3302,6 +3613,13 @@ function love.update(dt)
         fx.hold = math.max(0, fx.hold - dt)
         fx.breakTime = math.max(0, fx.breakTime - dt)
         fx.critBlink = math.max(0, fx.critBlink - dt * 2.4)
+    end
+
+    if game.mode == "play" and game.turnTimeLeft then
+        game.turnTimeLeft = math.max(0, game.turnTimeLeft - dt)
+        if game.turnTimeLeft <= 0 then
+            failRun("Time over. Run failed.")
+        end
     end
 
     updateMineSequence(dt)

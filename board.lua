@@ -19,7 +19,7 @@ end
 
 local function cloneDeck(deck)
     return {
-        trap = deck.trap or 0,
+        trap = 0,
         empty = deck.empty or 0,
         ruby = deck.ruby or 0,
         sapphire = deck.sapphire or 0,
@@ -35,8 +35,8 @@ local function normalizeWeights(weights)
     end
     if total <= 0 then
         local fallback = {
-            trap = 0.24,
-            empty = 0.46,
+            trap = 0.00,
+            empty = 0.70,
             ruby = 0.13,
             sapphire = 0.09,
             emerald = 0.06,
@@ -54,7 +54,7 @@ end
 local function weightedRoll(weights)
     local roll = love.math.random()
     local acc = 0
-    for _, key in ipairs({ "trap", "empty", "ruby", "sapphire", "emerald", "diamond" }) do
+    for _, key in ipairs({ "empty", "ruby", "sapphire", "emerald", "diamond" }) do
         acc = acc + (weights[key] or 0)
         if roll <= acc then
             return key
@@ -116,9 +116,7 @@ end
 
 function Board:rollKind(allowTrap)
     local weights = cloneDeck(self.deck)
-    if not allowTrap then
-        weights.trap = 0
-    end
+    weights.trap = 0
     weights = normalizeWeights(weights)
     return weightedRoll(weights)
 end
